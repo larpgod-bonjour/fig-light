@@ -73,6 +73,12 @@
 
   // Instagram swaps its menu for the notifications panel while that is open.
   const panel = () => { const p = document.querySelector('.fbl-ignav'); return p && !p.querySelector('a[href="/reels/"]') && p.querySelector('[role="button"] svg, button svg') ? p : null; };
+  // "Create" lives in Instagram's own (hidden) menu: press it for the sidebar's Create button.
+  window.fblCreate = () => {
+    const open = panel();
+    const press = () => { const el = byIcon(/^(new post|create)$/i); if (el) el.click(); else location.assign('/create/select/'); };
+    if (open) { open.querySelector('[role="button"] svg, button svg').closest('[role="button"], button').click(); setTimeout(press, 300); } else press();
+  };
   window.fblGo = (key, url) => {
     const open = panel();
     if (open) {

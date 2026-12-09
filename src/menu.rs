@@ -12,7 +12,7 @@ use wry::{WebView, WebViewExtWindows};
 const KEEP: &[&str] = &[
     "emoji", "undo", "redo", "cut", "copy", "paste", "pasteAndMatchStyle", "selectAll",
     "copyLinkLocation", "copyImage", "copyImageLocation", "saveImageAs", "copyVideoLocation",
-    "spellCheck", "spellingSuggestion", "addToDictionary", "other",
+    "spellCheck", "spellingSuggestion", "addToDictionary",
 ];
 
 fn keep(name: &str, label: &str) -> bool {
@@ -21,9 +21,12 @@ fn keep(name: &str, label: &str) -> bool {
         "reload", "createQrCode", "share", "webCapture", "openLinkInNewWindow", "saveLinkAs", "readAloud", "translate",
         "searchWeb", "openLinkInProfile", "saveMediaAs", "pictureInPicture", "loop", "showAllControls", "copyLinkToHighlight"];
     if extras.contains(&name) { return false; }
-    if KEEP.contains(&name) { return true; }
-    let l = label.to_ascii_lowercase();
-    !(l.contains("password") || l.contains("writing direction") || l.contains("more tools") || l.contains("inspect"))
+    // Some extras only have the generic name "other", so check the words too, before the keep list.
+    let l = label.to_ascii_lowercase().replace('&', "");
+    if l.contains("password") || l.contains("writing direction") || l.contains("more tools") || l.contains("inspect") {
+        return false;
+    }
+    KEEP.contains(&name) || name == "other"
 }
 
 /// What the page last said is under the mouse: (video?, file address). Empty when nothing.

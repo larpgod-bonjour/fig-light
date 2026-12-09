@@ -55,11 +55,13 @@ const BROWSER_ARGS: &str = "--disable-background-networking --disable-component-
 --disable-domain-reliability --disable-sync --disable-default-apps --no-pings \
 --disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,msSmartScreenProtection,msEdgeShoppingAssistant,AudioServiceOutOfProcess,CalculateNativeWinOcclusion \
 --enable-features=NetworkServiceInProcess2 \
---in-process-gpu \
 --js-flags=--optimize-for-size";
 
 /// Developer runs can add switches (e.g. to simulate being offline); normal runs never do.
 fn browser_args() -> String {
+    if let (true, Ok(raw)) = (links::is_test(), std::env::var("FBLITE_RAWARGS")) {
+        return raw; // developer runs: replace the switches entirely, to test them one by one
+    }
     match std::env::var("FBLITE_ARGS") {
         Ok(extra) if links::is_test() => format!("{BROWSER_ARGS} {extra}"),
         _ => BROWSER_ARGS.to_string(),
@@ -1191,6 +1193,12 @@ fn main() -> wry::Result<()> {
                     push_net(s, net);
                 }
                 UserEvent::Section(key) => {
+                    // Not a page: opens Instagram's "Create new post" window over the current one.
+                    if key == "ig:create" {
+                        let _ = s.fb.evaluate_script("window.fblCreate&&fblCreate()");
+                        show_main(&window, s);
+                        return;
+                    }
                     let Some(url) = section_url(&key) else { return };
                     // In-page navigation through Facebook's own router: no full reload, no splash screen.
                     if net == Net::Off {

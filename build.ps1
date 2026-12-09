@@ -3,7 +3,9 @@
 $ErrorActionPreference = 'Stop'
 $env:CARGO_TARGET_DIR = Join-Path $env:LOCALAPPDATA 'fbLite-build'
 # Keep local paths (which contain your Windows user name) out of the finished exe.
-$env:RUSTFLAGS = "-C target-feature=+crt-static --remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PSScriptRoot=."
+# Passed one by one (CARGO_ENCODED_RUSTFLAGS), so folder names with spaces work.
+Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
+$env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static', "--remap-path-prefix=$env:USERPROFILE=~", "--remap-path-prefix=$PSScriptRoot=.") -join [char]0x1f
 cargo build --release
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'dist') | Out-Null
