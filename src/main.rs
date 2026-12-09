@@ -3,6 +3,7 @@
 #![windows_subsystem = "windows"]
 
 mod call;
+mod engine;
 mod overlay;
 mod glow;
 mod links;
@@ -713,7 +714,8 @@ fn build_fb(
     let store_web = store.clone();
     let last_nav = Arc::new(Mutex::new(url.to_string()));
     let nav_to = last_nav.clone();
-    let b = WebViewBuilder::new_with_web_context(ctx)
+    let engine = engine::for_profile(ctx.data_directory(), &browser_args());
+    let b = engine::on(WebViewBuilder::new_with_web_context(ctx), engine)
         .with_url(url)
         .with_background_color((13, 15, 19, 255))
         .with_theme(wry_theme(theme))
@@ -835,7 +837,8 @@ fn build_session(
     let offline = Arc::new(offline::Store::open(&profile_dir(app, &settings.active)));
     let fb = build_fb(&mut ctx, window, proxy, page_rect, url, settings.active(), &offline, &settings.theme)?;
     let p = proxy.clone();
-    let sidebar = WebViewBuilder::new_with_web_context(&mut ctx)
+    let engine = engine::for_profile(ctx.data_directory(), &browser_args());
+    let sidebar = engine::on(WebViewBuilder::new_with_web_context(&mut ctx), engine)
         .with_html(SIDEBAR_HTML)
         .with_background_color(backdrop(&settings.theme, window))
         .with_theme(wry_theme(&settings.theme))
@@ -873,7 +876,8 @@ fn build_widget(
         .build(target)
         .ok()?;
     let p = proxy.clone();
-    let wv = WebViewBuilder::new_with_web_context(ctx)
+    let engine = engine::for_profile(ctx.data_directory(), &browser_args());
+    let wv = engine::on(WebViewBuilder::new_with_web_context(ctx), engine)
         .with_html(WIDGET_HTML)
         .with_additional_browser_args(browser_args())
         .with_default_context_menus(false)
