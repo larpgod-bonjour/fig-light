@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --bg: #ffffff; --fg: #1c1c1e; --muted: #8e8e93; --tile: #f2f2f7; --accent: #4f46e5; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #f2f2f7; --tile: #2c2c2e; --accent: #a5b4fc; } }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body { background: var(--bg); color: var(--fg); user-select: none; -webkit-user-select: none;
+    font: 13px/1.2 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  header { display: flex; align-items: center; gap: 8px; cursor: move; }
+  header b { font-size: 14px; flex: 1; }
+  .dot { width: 18px; height: 18px; border-radius: 6px; background: #4f46e5; }
+  .x { all: unset; width: 22px; height: 22px; border-radius: 11px; text-align: center; line-height: 22px; color: var(--muted); cursor: default; }
+  .x:hover { background: var(--tile); }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; }
+  .tile { all: unset; background: var(--tile); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; cursor: default; }
+  .tile:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .n { font-size: 30px; font-weight: 700; letter-spacing: -.5px; }
+  .n.zero { color: var(--muted); }
+  .l { color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body>
+  <header id="drag"><div class="dot"></div><b>FIG Light</b><button class="x" id="close" title="Hide widget">✕</button></header>
+  <div class="tiles">
+    <button class="tile" data-k="chats"><span class="n zero" id="m">0</span><span class="l">Chats</span></button>
+    <button class="tile" data-k="notifs"><span class="n zero" id="n">0</span><span class="l">Notifications</span></button>
+  </div>
+<script>
+  let ig = false;
+  const post = (m) => window.ipc.postMessage(m);
+  document.getElementById('drag').addEventListener('mousedown', (e) => { if (e.target.id !== 'close' && e.button === 0) post('drag'); });
+  document.getElementById('close').onclick = () => post('closewidget');
+  document.querySelectorAll('.tile').forEach((t) => t.onclick = () => post('nav:' + (ig ? 'ig:' : '') + t.dataset.k));
+  const set = (id, v) => { const el = document.getElementById(id); el.textContent = v > 99 ? '99+' : v; el.classList.toggle('zero', !v); };
+  window.fbl = { counts(m, n, x, isIg) { ig = !!isIg; set('m', m); set('n', n); } };
+</script>
+</body>
+</html>

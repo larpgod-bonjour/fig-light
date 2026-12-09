@@ -1,0 +1,541 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #eef1f6; --panel: rgba(255,255,255,.72); --fg: #10131a; --muted: #6b7385; --hover: rgba(16,19,26,.05);
+    --line: rgba(16,19,26,.08); --badge: #f43f5e; --card: #ffffff; --field: #eef1f6; --accent: #2f6bd8; --accent-fg: #fff;
+    --danger: #dc2626; --glow: rgba(47,107,216,.25);
+    --shadow-lg: 0 1px 3px rgba(0,0,0,.05), 0 14px 36px rgba(16,19,26,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d0f13; --panel: rgba(22,25,32,.78); --fg: #eef2f8; --muted: #8b95a7; --hover: rgba(255,255,255,.05);
+      --line: rgba(255,255,255,.07); --card: #161920; --field: #1f232c; --accent: #8fd3ff; --accent-fg: #0b0d12; --danger: #f87171;
+      --glow: rgba(143,211,255,.25); --shadow-lg: 0 0 0 1px rgba(255,255,255,.04), 0 18px 44px rgba(0,0,0,.5); }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body { background: var(--bg); color: var(--fg); user-select: none; -webkit-user-select: none;
+    font: 15px/1.25 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  button { all: unset; cursor: default; }
+  .av { flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; overflow: hidden; background-size: cover; background-position: center; }
+  .c0{background-color:#6366f1}.c1{background-color:#0ea5e9}.c2{background-color:#10b981}.c3{background-color:#f59e0b}
+  .c4{background-color:#ef4444}.c5{background-color:#ec4899}.c6{background-color:#8b5cf6}.c7{background-color:#64748b}
+  .av.photo { color: transparent; }
+
+  /* ================= App sidebar ================= */
+  #app { height: 100%; display: flex; flex-direction: column; padding: 12px 10px 10px; position: relative;
+    background: radial-gradient(300px 260px at 0% 0%, var(--glow), transparent 70%), var(--panel);
+    border-right: 1px solid var(--line); }
+  .me { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 16px; margin-bottom: 8px; transition: background .2s; }
+  .me:hover { background: var(--hover); }
+  .me .av { width: 36px; height: 36px; font-size: 14px; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent); }
+  .me .who { flex: 1; min-width: 0; }
+  .me .who b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .me .who span { font-size: 12px; color: var(--muted); }
+  .me > svg { width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 2; }
+  nav { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+  .group { font-size: 11px; font-weight: 700; color: var(--muted); padding: 14px 12px 6px; text-transform: uppercase; letter-spacing: .6px; }
+
+  .item { --c: #2f6bd8; --g: linear-gradient(135deg, var(--c), var(--c));
+    display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 6px; border-radius: 14px; position: relative; transition: background .2s, color .2s; }
+  .item .ic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; position: relative;
+    transition: background .25s, box-shadow .25s, transform .25s cubic-bezier(.2,.8,.2,1); }
+  .item .ic svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s; }
+  .item.hov { background: var(--hover); }
+  .item.hov .ic, .item.active .ic { background: var(--g); color: #fff; box-shadow: 0 6px 18px -6px var(--c), 0 0 22px -4px var(--c); transform: translateY(-1px); }
+  .item.hov .ic svg { transform: scale(1.06); }
+  .item.active { background: var(--hover); font-weight: 600; }
+  .item.active::before { content: ""; position: absolute; left: -10px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--g); box-shadow: 0 0 10px var(--c); }
+  .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+
+  /* per-section colors */
+  [data-k="feed"]    { --c: #1877f2; --g: linear-gradient(135deg, #3b8cff, #1259d6); }
+  [data-k="chats"]   { --c: #a033ff; --g: linear-gradient(45deg, #0099ff, #a033ff 55%, #ff5c87); }
+  [data-k="stories"] { --c: #22c55e; --g: linear-gradient(135deg, #4ade80, #16a34a); }
+  [data-k="reels"]   { --c: #ff3d6e; --g: linear-gradient(45deg, #ff3d6e, #ff8a3d); }
+  [data-k="market"]  { --c: #14b8a6; --g: linear-gradient(135deg, #2dd4bf, #0d9488); }
+  [data-k="groups"]  { --c: #3b82f6; --g: linear-gradient(135deg, #60a5fa, #2563eb); }
+  [data-k="friends"] { --c: #06b6d4; --g: linear-gradient(135deg, #22d3ee, #0891b2); }
+  [data-k="notifs"]  { --c: #f43f5e; --g: linear-gradient(135deg, #fb7185, #e11d48); }
+  [data-k="menu"]    { --c: #94a3b8; --g: linear-gradient(135deg, #cbd5e1, #64748b); }
+  [data-k="profile"] { --c: #8fd3ff; }
+  [data-k="profile"] .ic { border-radius: 50%; overflow: hidden; }
+  [data-k="profile"] .ic .av { width: 100%; height: 100%; font-size: 13px; }
+  [data-k="profile"].hov .ic, [data-k="profile"].active .ic { background: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c), 0 0 22px -2px var(--c); }
+
+  /* notifications: ring the bell on hover / new ping */
+  [data-k="notifs"].hov .ic svg, [data-k="notifs"].ping .ic svg { animation: ring .9s ease; transform-origin: 50% 15%; }
+  @keyframes ring { 0%,100%{transform:rotate(0)} 15%{transform:rotate(16deg)} 30%{transform:rotate(-14deg)} 45%{transform:rotate(10deg)} 60%{transform:rotate(-6deg)} 75%{transform:rotate(3deg)} }
+
+  .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--badge); color: #fff;
+    font-size: 12px; font-weight: 700; display: none; align-items: center; justify-content: center; box-shadow: 0 0 12px -2px var(--badge); }
+  .badge.on { display: inline-flex; animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
+  .item.ping .badge { animation: pop .35s cubic-bezier(.2,1.6,.4,1), pulse 1.6s ease-out 2; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(244,63,94,.6); } 100% { box-shadow: 0 0 0 10px rgba(244,63,94,0); } }
+
+  /* Facebook / Instagram switch */
+  .apps { display: flex; gap: 4px; padding: 4px; margin-bottom: 10px; border-radius: 14px; background: var(--hover); }
+  .apps button { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 4px; border-radius: 11px; font-size: 13px; font-weight: 600; color: var(--muted); transition: background .25s, color .25s, box-shadow .25s; }
+  .apps svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .apps button:hover { color: var(--fg); }
+  body:not(.app-ig) .apps [data-a="app:fb"] { color: #fff; background: linear-gradient(135deg, #3b8cff, #1259d6); box-shadow: 0 5px 16px -6px #1877f2; }
+  body.app-ig .apps [data-a="app:ig"] { color: #fff; background: linear-gradient(45deg, #f9a03f, #e1306c 50%, #833ab4); box-shadow: 0 5px 16px -6px #e1306c; }
+  body.rail .apps { flex-direction: column; } body.rail .apps span { display: none; }
+  body.app-ig .fb-nav, body:not(.app-ig) .ig-nav { display: none; }
+  .ig-nav .item { --c: #e1306c; --g: linear-gradient(45deg, #f9a03f, #e1306c 50%, #833ab4); }
+  .ig-nav [data-k="ig:profile"] .ic { border-radius: 50%; overflow: hidden; }
+
+  /* internet status */
+  #net { display: none; margin: 8px 0; padding: 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); position: relative; animation: pop .35s cubic-bezier(.2,1.2,.4,1); }
+  #net.off, #net.back { display: block; }
+  #net .t { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  #net .t i { width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 10px #f59e0b; flex: none; }
+  #net.back .t i { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+  #net p { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  #net .go { display: none; box-sizing: border-box; margin-top: 10px; padding: 8px 0; border-radius: 11px; background: var(--accent); color: var(--accent-fg); font-weight: 600; font-size: 13.5px; text-align: center; width: 100%; }
+  #net.back .go { display: block; } #net .go:hover { filter: brightness(1.08); }
+  #net .x { display: none; position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 8px; text-align: center; line-height: 22px; color: var(--muted); }
+  #net.back .x { display: block; } #net .x:hover { background: var(--hover); }
+  body.rail #net { padding: 9px 2px; } body.rail #net .t { flex-direction: column; gap: 5px; font-size: 10.5px; text-align: center; line-height: 1.2; }
+  body.rail #net p { display: none; }
+  body.rail #net .x { display: none !important; } body.rail #net .go { margin: 8px 4px 0; width: calc(100% - 8px); }
+  body.rail #net .go { font-size: 0; padding: 7px 0; } body.rail #net .go::after { content: "\21bb"; font-size: 17px; }
+
+  footer { display: flex; gap: 2px; padding-top: 8px; border-top: 1px solid var(--line); }
+  footer button { flex: 1; display: flex; justify-content: center; padding: 9px; border-radius: 11px; color: var(--muted); transition: background .2s, color .2s; }
+  footer button:hover { background: var(--hover); color: var(--fg); }
+  footer svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  body.rail #app { padding: 12px 8px; }
+  body.rail .me { justify-content: center; padding: 6px 0; }
+  body.rail .me .who, body.rail .me > svg, body.rail .label, body.rail .group { display: none; }
+  body.rail .item { justify-content: center; padding: 6px 0; }
+  body.rail .item.active::before { left: -8px; }
+  body.rail .badge { position: absolute; top: 0; right: 4px; min-width: 18px; height: 18px; font-size: 11px; padding: 0 5px; }
+  body.rail footer { flex-direction: column; }
+
+  /* ================= Accounts screen ================= */
+  #accounts { display: none; height: 100%; overflow-y: auto; position: relative;
+    background: radial-gradient(1100px 620px at 50% -12%, var(--glow), transparent 62%), var(--bg); }
+  body.mode-accounts #app { display: none; }
+  body.mode-accounts #accounts { display: flex; }
+  .wrap { margin: auto; width: min(760px, 100%); padding: 56px 28px 40px; display: flex; flex-direction: column; align-items: center; }
+  h1 { font-size: 30px; font-weight: 700; letter-spacing: -.5px; margin: 22px 0 6px; text-align: center; }
+  .sub { color: var(--muted); font-size: 15px; text-align: center; max-width: 440px; }
+  .done { position: absolute; top: 16px; right: 20px; color: var(--accent); font-weight: 600; padding: 8px 14px; border-radius: 10px; }
+  .done:hover { background: var(--hover); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; width: 100%; margin-top: 34px; }
+  .acct { background: var(--card); border-radius: 24px; padding: 22px 14px 16px; display: flex; flex-direction: column; align-items: center;
+    gap: 10px; box-shadow: var(--shadow-lg); position: relative; outline: 2px solid transparent; transition: transform .2s cubic-bezier(.2,.8,.2,1), outline-color .2s, box-shadow .2s;
+    animation: pop .4s cubic-bezier(.2,1.2,.4,1) both; }
+  .acct:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg), 0 0 30px -8px var(--glow); }
+  .acct.current { outline-color: var(--accent); }
+  .acct .av { width: 76px; height: 76px; font-size: 28px; }
+  .acct b { font-size: 15px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .status.on i { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+  .more { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; color: var(--muted); opacity: 0; }
+  .acct:hover .more, .more:focus { opacity: 1; }
+  .more:hover { background: var(--hover); }
+  .menu { position: absolute; top: 38px; right: 8px; background: var(--card); border-radius: 12px; box-shadow: var(--shadow-lg);
+    border: 1px solid var(--line); padding: 4px; z-index: 5; min-width: 160px; display: none; }
+  .menu.open { display: block; }
+  .menu button { display: block; padding: 8px 12px; border-radius: 8px; font-size: 14px; width: 100%; box-sizing: border-box; }
+  .menu button:hover { background: var(--hover); }
+  .menu .danger { color: var(--danger); }
+  .add { background: transparent; box-shadow: none; border: 2px dashed var(--line); justify-content: center; }
+  .add .plus { width: 76px; height: 76px; border-radius: 50%; background: var(--field); display: grid; place-items: center; font-size: 34px; color: var(--muted); font-weight: 300; }
+  .sheet { display: none; width: 100%; max-width: 420px; margin-top: 28px; background: var(--card); border-radius: 22px; padding: 22px; box-shadow: var(--shadow-lg); }
+  .sheet.open { display: block; animation: pop .3s cubic-bezier(.2,1.2,.4,1); }
+  .sheet h2 { font-size: 18px; margin-bottom: 4px; }
+  .sheet p { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .sheet input { width: 100%; border: 0; outline: 0; background: var(--field); color: var(--fg); border-radius: 12px; padding: 12px 14px; font: inherit; user-select: text; }
+  .sheet input:focus { box-shadow: 0 0 0 2px var(--accent); }
+  .row { display: flex; gap: 10px; margin-top: 16px; justify-content: flex-end; }
+  .btn { padding: 10px 18px; border-radius: 12px; font-weight: 600; }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.ig { display: none; color: #fff; background: linear-gradient(45deg, #f9a03f, #e1306c 50%, #833ab4); } .btn.ig:hover { filter: brightness(1.08); }
+  .btn.ghost:hover { background: var(--hover); }
+  .btn.danger { background: var(--danger); color: #fff; }
+  .note { margin-top: 30px; display: flex; gap: 10px; align-items: flex-start; color: var(--muted); font-size: 13px; max-width: 520px; line-height: 1.45; }
+  .note svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; margin-top: 1px; }
+
+  /* ================= Start-up logo ================= */
+  .fig { display: flex; align-items: baseline; font: 900 64px/1.1 "Segoe UI Black", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; white-space: nowrap; }
+  .fig b { position: relative; font-weight: 900; }
+  .fig .f { color: #2d88ff; text-shadow: 0 0 .22em rgba(45,136,255,.75); }
+  .fig .ig { background: linear-gradient(90deg, #8b3dff 8%, #e1306c 52%, #ff9a3d 95%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(-.05em 0 .13em rgba(150,61,255,.6)) drop-shadow(.06em 0 .13em rgba(255,140,61,.5)); }
+  .fig .lt { color: #fff; font-family: "Segoe UI Semibold", "Segoe UI", system-ui; font-weight: 600; margin-left: .26em; letter-spacing: 0;
+    text-shadow: 0 0 .1em rgba(255,255,255,.9), 0 0 .35em rgba(255,255,255,.55), 0 0 .8em rgba(190,220,255,.4); }
+  .fig.small { font-size: 46px; }
+  @media (prefers-color-scheme: light) { #accounts .fig .lt, #setup .fig .lt { color: #10131a; text-shadow: none; } }
+
+  /* ================= First-start setup ================= */
+  #setup { display: none; height: 100%; overflow-y: auto;
+    background: radial-gradient(1100px 620px at 50% -12%, var(--glow), transparent 62%), var(--bg); }
+  body.setup #accounts { display: none !important; }
+  body.setup #setup { display: flex; }
+  .sw { margin: auto; width: min(640px, 100%); padding: 40px 28px 36px; display: flex; flex-direction: column; align-items: center; }
+  .dots { display: flex; gap: 8px; margin: 18px 0 4px; }
+  .dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--line); transition: width .3s, background .3s; }
+  .dots i.on { width: 24px; background: var(--accent); }
+  .dots i.past { background: var(--accent); opacity: .45; }
+  #setup section { display: none; width: 100%; flex-direction: column; align-items: center; }
+  #setup section.on { display: flex; animation: rise .35s cubic-bezier(.2,.9,.3,1); }
+  @keyframes rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .terms { width: 100%; height: min(42vh, 360px); overflow-y: auto; margin-top: 22px; padding: 18px 20px; background: var(--card); border-radius: 18px;
+    box-shadow: var(--shadow-lg); font-size: 13.5px; line-height: 1.5; user-select: text; -webkit-user-select: text; }
+  .terms h3 { font-size: 14px; margin: 14px 0 4px; } .terms h3:first-child { margin-top: 0; font-size: 16px; }
+  .terms p, .terms li { color: var(--muted); } .terms ul { padding-left: 18px; } .terms li { margin: 3px 0; }
+  .chk { display: flex; gap: 10px; align-items: center; margin-top: 16px; font-size: 14px; cursor: default; }
+  .chk input { width: 18px; height: 18px; accent-color: var(--accent); }
+  #setup .row { width: 100%; justify-content: space-between; margin-top: 22px; }
+  #setup .row .btn.primary { min-width: 120px; text-align: center; }
+  .btn[disabled] { opacity: .45; pointer-events: none; }
+  .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; width: 100%; margin-top: 26px; }
+  .opts.col { grid-template-columns: 1fr; }
+  .opt { background: var(--card); border-radius: 18px; padding: 14px; box-shadow: var(--shadow-lg); outline: 2px solid transparent; display: flex; flex-direction: column; gap: 6px;
+    transition: outline-color .2s, transform .2s; }
+  .opt:hover { transform: translateY(-2px); }
+  .opt.sel { outline-color: var(--accent); }
+  .opt b { font-size: 14.5px; } .opt small { color: var(--muted); font-size: 12.5px; line-height: 1.35; word-break: break-all; }
+  .opt.row2 { flex-direction: row; align-items: center; gap: 14px; }
+  .opt.row2 input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+  .opt .tx { display: flex; flex-direction: column; gap: 3px; }
+  .pv { height: 74px; border-radius: 12px; display: flex; overflow: hidden; border: 1px solid var(--line); }
+  .pv i { width: 30%; } .pv u { flex: 1; text-decoration: none; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .pv u::before, .pv u::after { content: ""; height: 8px; border-radius: 4px; background: currentColor; opacity: .25; } .pv u::after { width: 60%; }
+  .pv.dark { background: #0d0f13; color: #eef2f8; } .pv.dark i { background: #161920; }
+  .pv.light { background: #eef1f6; color: #10131a; } .pv.light i { background: #fff; }
+  .pv.sys { background: linear-gradient(110deg, #eef1f6 50%, #0d0f13 50%); color: #888; } .pv.sys i { background: transparent; }
+  .tip { width: 100%; margin-top: 16px; padding: 14px 16px; border-radius: 16px; background: var(--field); font-size: 13.5px; line-height: 1.45; display: flex; gap: 12px; align-items: flex-start; }
+  .tip svg { width: 22px; height: 22px; flex: none; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tip.ok { outline: 2px solid #22c55e; }
+  #su-name { width: 100%; margin-top: 24px; border: 0; outline: 0; background: var(--card); box-shadow: var(--shadow-lg); color: var(--fg); border-radius: 14px; padding: 13px 15px; font: inherit; user-select: text; }
+  #su-name:focus { box-shadow: 0 0 0 2px var(--accent); }
+  .big { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; margin-top: 16px; }
+  .big button { padding: 16px; border-radius: 16px; color: #fff; font-weight: 700; font-size: 15px; text-align: center; transition: transform .2s, filter .2s; }
+  .big button:hover { transform: translateY(-2px); filter: brightness(1.08); }
+  .big .fbb { background: linear-gradient(135deg, #3b8cff, #1259d6); box-shadow: 0 10px 26px -10px #1877f2; }
+  .big .igb { background: linear-gradient(45deg, #f9a03f, #e1306c 50%, #833ab4); box-shadow: 0 10px 26px -10px #e1306c; }
+  .tips { width: 100%; margin-top: 20px; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--muted); }
+  .tips li { display: flex; gap: 8px; } .tips li::before { content: "✓"; color: #22c55e; font-weight: 700; }
+  @media (max-width: 560px) { .opts { grid-template-columns: 1fr; } .big { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <div id="app">
+    <button class="me" data-a="accounts" title="Switch account">
+      <div class="av c0" id="me-av"></div>
+      <div class="who"><b id="me-name"></b><span>Switch account</span></div>
+      <svg viewBox="0 0 24 24"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg>
+    </button>
+    <div class="apps">
+      <button data-a="app:fb" title="Facebook"><svg viewBox="0 0 24 24"><path d="M15.5 4H14a4 4 0 0 0-4 4v12M6.5 12h8"/></svg><span>Facebook</span></button>
+      <button data-a="app:ig" title="Instagram"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.6"/><path d="M16.6 7.4h.01"/></svg><span>Instagram</span></button>
+    </div>
+    <nav class="fb-nav">
+      <button class="item" data-k="feed" title="Home (Ctrl+1)"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg></span><span class="label">Home</span></button>
+      <button class="item" data-k="chats" title="Chats (Ctrl+2)"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 4c4.6 0 8 3.2 8 7.4s-3.4 7.4-8 7.4c-.8 0-1.6-.1-2.3-.3L6 20v-3.3A7.1 7.1 0 0 1 4 11.4C4 7.2 7.4 4 12 4z"/><path d="M8.5 12.6l2.4-2.5 2.1 1.6 2.5-2.6"/></svg></span><span class="label">Chats</span><span class="badge" data-b="chats"></span></button>
+      <button class="item" data-k="stories" title="Stories (Ctrl+3)"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="4 2.2"/><circle cx="12" cy="12" r="4"/></svg></span><span class="label">Stories</span></button>
+      <button class="item" data-k="reels" title="Reels (Ctrl+4)"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M4 8.5h16M9 4l2.5 4.5M14 4l2.5 4.5"/><path d="M10.5 12v4.5l3.8-2.25z"/></svg></span><span class="label">Reels</span><span class="badge" data-b="reels"></span></button>
+      <button class="item" data-k="market" title="Marketplace (Ctrl+5)"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4.5 9.5L6 5h12l1.5 4.5M4.5 9.5h15M4.5 9.5a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0M6 12.5V19h12v-6.5M10 19v-4h4v4"/></svg></span><span class="label">Marketplace</span><span class="badge" data-b="market"></span></button>
+      <button class="item" data-k="groups" title="Groups (Ctrl+6)"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3"/><circle cx="5.5" cy="10" r="2.2"/><circle cx="18.5" cy="10" r="2.2"/><path d="M6.5 19a5.5 5.5 0 0 1 11 0M2.5 18a3.6 3.6 0 0 1 4.2-3.5M21.5 18a3.6 3.6 0 0 0-4.2-3.5"/></svg></span><span class="label">Groups</span><span class="badge" data-b="groups"></span></button>
+      <button class="item" data-k="friends" title="Friends (Ctrl+7)"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="9.5" cy="8.5" r="3.5"/><path d="M3 20a6.5 6.5 0 0 1 13 0M18 7.5v6M15 10.5h6"/></svg></span><span class="label">Friends</span><span class="badge" data-b="friends"></span></button>
+      <button class="item" data-k="notifs" title="Notifications (Ctrl+8)"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21a2 2 0 0 0 4 0"/></svg></span><span class="label">Notifications</span><span class="badge" data-b="notifs"></span></button>
+      <div class="group">You</div>
+      <button class="item" data-k="profile" title="Profile (Ctrl+9)"><span class="ic"><span class="av c0" id="prof-av"></span></span><span class="label" id="prof-name">Profile</span></button>
+      <button class="item" data-k="menu" title="Menu: all Facebook shortcuts"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg></span><span class="label">Menu</span></button>
+    </nav>
+    <nav class="ig-nav">
+      <button class="item" data-k="ig:feed" title="Home (Ctrl+1)"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg></span><span class="label">Home</span></button>
+      <button class="item" data-k="ig:chats" title="Messages (Ctrl+2)"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 4c4.6 0 8 3.2 8 7.4s-3.4 7.4-8 7.4c-.8 0-1.6-.1-2.3-.3L6 20v-3.3A7.1 7.1 0 0 1 4 11.4C4 7.2 7.4 4 12 4z"/><path d="M8.5 12.6l2.4-2.5 2.1 1.6 2.5-2.6"/></svg></span><span class="label">Messages</span><span class="badge" data-b="ig:chats"></span></button>
+      <button class="item" data-k="ig:reels" title="Reels (Ctrl+3)"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M4 8.5h16M9 4l2.5 4.5M14 4l2.5 4.5"/><path d="M10.5 12v4.5l3.8-2.25z"/></svg></span><span class="label">Reels</span></button>
+      <button class="item" data-k="ig:explore" title="Explore (Ctrl+4)"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M15.2 8.8l-2 4.4-4.4 2 2-4.4z"/></svg></span><span class="label">Explore</span></button>
+      <button class="item" data-k="ig:notifs" title="Notifications (Ctrl+5)"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21a2 2 0 0 0 4 0"/></svg></span><span class="label">Notifications</span><span class="badge" data-b="ig:notifs"></span></button>
+      <div class="group">You</div>
+      <button class="item" data-k="ig:profile" title="Profile (Ctrl+6)"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><span class="label">Profile</span></button>
+    </nav>
+    <div id="net"><div class="t"><i></i><span id="net-t"></span></div><p id="net-p"></p><button class="go" data-a="netrefresh" title="Refresh">Refresh</button><button class="x" data-a="netdismiss" title="Dismiss">&times;</button></div>
+    <footer>
+      <button data-a="back" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button data-a="reload" title="Reload"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4"/></svg></button>
+      <button data-a="widget" title="Toggle desktop widget"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></svg></button>
+      <button id="themebtn" title="Theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+      <button data-a="rail" title="Collapse sidebar"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9 4.5v15"/></svg></button>
+    </footer>
+  </div>
+
+  <div id="accounts">
+    <button class="done" id="done" data-a="closeaccounts">Done</button>
+    <div class="wrap">
+      <div class="fig small"><b class="f">F</b><b class="ig">IG</b><b class="lt">Light</b></div>
+      <h1 id="acc-title">Choose an account</h1>
+      <div class="sub" id="acc-sub">Each account keeps its own separate sign-in and storage.</div>
+      <div class="grid" id="grid"></div>
+      <div class="sheet" id="sheet">
+        <h2 id="sheet-title">Add an account</h2>
+        <p id="sheet-text"></p>
+        <input id="sheet-input" maxlength="40" placeholder="e.g. Personal, Work, Shop" spellcheck="false">
+        <div class="row">
+          <button class="btn ghost" id="sheet-cancel">Cancel</button>
+          <button class="btn ig" id="sheet-ig">Instagram</button>
+          <button class="btn primary" id="sheet-ok">Continue</button>
+        </div>
+      </div>
+      <div class="note">
+        <svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <span>You sign in on Facebook's and Instagram's own pages. FIG Light never reads or stores your password. Your sign-in and recently viewed pages are saved on this PC, so FIG Light opens where you left off and works offline. Removing an account deletes its data.</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="setup">
+    <div class="sw">
+      <div class="fig small"><b class="f">F</b><b class="ig">IG</b><b class="lt">Light</b></div>
+      <div class="dots" id="dots"></div>
+
+      <section data-s="terms">
+        <h1 id="t-title">Welcome to FIG Light</h1>
+        <div class="sub" id="t-sub">Facebook and Instagram in one light app. Before you start, please read the terms of use.</div>
+        <div class="terms" id="terms"></div>
+        <label class="chk"><input type="checkbox" id="agree"><span>I have read and agree to the FIG Light Terms of Use</span></label>
+        <div class="row"><button class="btn ghost" id="decline">Decline and quit</button><button class="btn primary" id="accept" disabled>Continue</button></div>
+      </section>
+
+      <section data-s="look">
+        <h1>Pick your look</h1>
+        <div class="sub">Change it any time with the theme button at the bottom of the sidebar.</div>
+        <div class="opts" id="themes">
+          <button class="opt" data-t="system"><span class="pv sys"><i></i><u></u></span><b>Match Windows</b><small>Follows your Windows light or dark setting.</small></button>
+          <button class="opt" data-t="dark"><span class="pv dark"><i></i><u></u></span><b>Dark</b><small>Easy on the eyes at night.</small></button>
+          <button class="opt" data-t="light"><span class="pv light"><i></i><u></u></span><b>Light</b><small>Bright and clear.</small></button>
+        </div>
+        <div class="tip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>Facebook and Instagram follow this when their own dark mode is set to Automatic.</span></div>
+        <div class="row"><button class="btn ghost" data-back>Back</button><button class="btn primary" data-next>Continue</button></div>
+      </section>
+
+      <section data-s="store">
+        <h1>Where should your accounts live?</h1>
+        <div class="sub">FIG Light keeps each account's sign-in, settings and saved pages in one folder on this PC. Nothing is uploaded anywhere.</div>
+        <div class="opts col">
+          <button class="opt" id="st-default"><b>This PC (recommended)</b><small>A private app folder that only your Windows account can open.</small></button>
+          <button class="opt" id="st-pick"><b>Choose a folder…</b><small id="st-path">For example another drive with more space, or a USB drive to take your accounts with you.</small></button>
+        </div>
+        <div class="row"><button class="btn ghost" data-back>Back</button><button class="btn primary" data-next>Continue</button></div>
+      </section>
+
+      <section data-s="place">
+        <h1>Keep FIG Light close</h1>
+        <div class="sub">Open it in one click, like any other app.</div>
+        <div class="opts col">
+          <label class="opt row2"><input type="checkbox" id="sc-desk" checked><span class="tx"><b>Desktop shortcut</b><small>An icon on your desktop.</small></span></label>
+          <label class="opt row2"><input type="checkbox" id="sc-start" checked><span class="tx"><b>Start menu</b><small>Find it by typing "FIG" in Start.</small></span></label>
+        </div>
+        <div class="tip" id="pin-tip"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg>
+          <span><b>Pin to the taskbar:</b> Windows only lets you do this yourself. Right-click the FIG Light icon on your taskbar now and choose <b>Pin to taskbar</b>.</span></div>
+        <div class="row"><button class="btn ghost" data-back>Back</button><button class="btn primary" id="sc-go">Continue</button></div>
+      </section>
+
+      <section data-s="signin">
+        <h1>Sign in</h1>
+        <div class="sub">Choose where to start. You can add the other one, or more accounts, later from "Switch account".</div>
+        <input id="su-name" maxlength="40" placeholder="Name this account (optional), e.g. Personal or Work" spellcheck="false">
+        <div class="big"><button class="fbb" id="su-fb">Continue with Facebook</button><button class="igb" id="su-ig">Continue with Instagram</button></div>
+        <ul class="tips">
+          <li>You sign in on the official Facebook or Instagram page. FIG Light never sees your password.</li>
+          <li>Using two-factor authentication? Keep your phone or authenticator app nearby.</li>
+          <li>If asked, choose "Save login info" or "Remember me" so you stay signed in.</li>
+        </ul>
+        <div class="row"><button class="btn ghost" data-back>Back</button><span></span></div>
+      </section>
+    </div>
+  </div>
+
+<script>
+  const post = (m) => window.ipc.postMessage(m);
+  const $ = (id) => document.getElementById(id);
+  const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((w) => [...w][0] || '').join('').toUpperCase() || '?';
+  const safeImg = (u) => typeof u === 'string' && /^https:\/\/[a-z0-9.-]+\.(fbcdn\.net|cdninstagram\.com)\//i.test(u) ? u : '';
+  // Avatar: profile photo when we have one (falls back to initials if the photo link has expired).
+  function paintAvatar(el, a) {
+    const url = safeImg(a && a.avatar);
+    const key = (a && a.name) + '|' + ((a && a.color) || 0) + '|' + url;
+    if (el.dataset.key === key) return; // unchanged: don't flash back to initials
+    el.dataset.key = key;
+    el.className = 'av c' + ((a && a.color) || 0) % 8;
+    el.textContent = initials(a && a.name);
+    el.style.backgroundImage = '';
+    if (!url) return;
+    const img = new Image();
+    img.onload = () => { el.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")'; el.classList.add('photo'); };
+    img.src = url;
+  }
+  document.querySelectorAll('[data-k]').forEach((b) => {
+    b.onclick = () => post('nav:' + b.dataset.k);
+    // Hovering for a moment starts loading that page in the background, so the click feels instant.
+    let t = 0;
+    // Hover is tracked by hand: the page beside the sidebar can swallow the mouse-leave, which left a second section lit.
+    b.addEventListener('mouseenter', () => { document.querySelectorAll('.item.hov').forEach((o) => o !== b && o.classList.remove('hov')); b.classList.add('hov'); });
+    b.addEventListener('mouseleave', () => b.classList.remove('hov'));
+    b.addEventListener('mouseenter', () => { t = setTimeout(() => post('hover:' + b.dataset.k), 120); });
+    b.addEventListener('mouseleave', () => clearTimeout(t));
+  });
+  document.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => post(b.dataset.a));
+
+  const prev = {};
+  function setBadge(key, n) {
+    const el = document.querySelector('[data-b="' + key + '"]'); if (!el) return;
+    el.textContent = n > 99 ? '99+' : n; el.classList.toggle('on', n > 0);
+    const item = el.closest('.item');
+    if (n > (prev[key] || 0)) { item.classList.remove('ping'); void item.offsetWidth; item.classList.add('ping'); setTimeout(() => item.classList.remove('ping'), 3400); }
+    prev[key] = n;
+  }
+
+  let sheetAction = null;
+  function openSheet({ title, text, value = '', ok = 'Continue', input = true, danger = false }, action, igAction) {
+    $('sheet-ig').style.display = igAction ? 'block' : 'none';
+    $('sheet-ig').onclick = () => { closeSheet(); igAction($('sheet-input').value.trim()); };
+    $('sheet-title').textContent = title; $('sheet-text').textContent = text;
+    $('sheet-input').style.display = input ? '' : 'none'; $('sheet-input').value = value;
+    $('sheet-ok').textContent = ok; $('sheet-ok').className = 'btn ' + (danger ? 'danger' : 'primary');
+    sheetAction = action; $('sheet').classList.add('open');
+    if (input) setTimeout(() => { $('sheet-input').focus(); $('sheet-input').select(); }, 0);
+    $('sheet').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  const closeSheet = () => { $('sheet').classList.remove('open'); sheetAction = null; };
+  $('sheet-cancel').onclick = closeSheet;
+  $('sheet-ok').onclick = () => { const a = sheetAction; closeSheet(); if (a) a($('sheet-input').value.trim()); };
+  $('sheet-input').onkeydown = (e) => { if (e.key === 'Enter') $('sheet-ok').click(); if (e.key === 'Escape') closeSheet(); };
+  document.addEventListener('click', (e) => { if (!e.target.closest('.more')) document.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open')); });
+
+  function renderAccounts(st) {
+    const grid = $('grid'); grid.textContent = '';
+    const firstRun = st.accounts.length === 1 && !st.accounts[0].signedIn;
+    $('acc-title').textContent = firstRun ? 'Welcome to FIG Light' : 'Choose an account';
+    $('acc-sub').textContent = firstRun
+      ? 'A lighter way to use Facebook and Instagram on your desktop. Add your account to get started.'
+      : 'Each account keeps its own separate sign-in and storage.';
+    $('done').style.display = st.canClose ? '' : 'none';
+    st.accounts.forEach((a, i) => {
+      if (firstRun) return;
+      const card = document.createElement('div');
+      card.className = 'acct' + (a.id === st.account ? ' current' : '');
+      card.style.animationDelay = (i * 50) + 'ms';
+      const av = document.createElement('div'); paintAvatar(av, a);
+      const nm = document.createElement('b'); nm.textContent = a.name;
+      const stt = document.createElement('div'); stt.className = 'status' + (a.signedIn ? ' on' : '');
+      stt.innerHTML = '<i></i>'; stt.append([a.fb && 'Facebook', a.ig && 'Instagram'].filter(Boolean).join(' + ') || 'Not signed in');
+      const more = document.createElement('button'); more.className = 'more'; more.textContent = '⋯'; more.title = 'Options';
+      const menu = document.createElement('div'); menu.className = 'menu';
+      const rn = document.createElement('button'); rn.textContent = 'Rename';
+      const rm = document.createElement('button'); rm.textContent = 'Remove from FIG Light'; rm.className = 'danger';
+      menu.append(rn, rm);
+      more.onclick = (e) => { e.stopPropagation(); document.querySelectorAll('.menu.open').forEach((m) => m !== menu && m.classList.remove('open')); menu.classList.toggle('open'); };
+      rn.onclick = (e) => { e.stopPropagation(); menu.classList.remove('open');
+        openSheet({ title: 'Rename account', text: 'This name is only shown inside FIG Light.', value: a.name, ok: 'Save' }, (v) => v && post('acct:rename:' + a.id + ':' + v)); };
+      rm.onclick = (e) => { e.stopPropagation(); menu.classList.remove('open');
+        openSheet({ title: 'Remove “' + a.name + '”?', text: 'This signs the account out of FIG Light and deletes its cookies and cached data from this PC. Your Facebook and Instagram accounts themselves are not affected.', ok: 'Remove', input: false, danger: true }, () => post('acct:remove:' + a.id)); };
+      card.onclick = () => post('acct:switch:' + a.id);
+      card.append(more, menu, av, nm, stt);
+      grid.append(card);
+    });
+    const add = document.createElement('div'); add.className = 'acct add';
+    add.innerHTML = '<div class="plus">+</div><b>Add account</b><div class="status">Facebook or Instagram</div>';
+    add.onclick = () => openSheet({ title: 'Add an account', text: "Give it a name so you can tell your accounts apart. Then choose where to sign in first. You can add the other one later.", ok: 'Facebook' }, (v) => post('acct:add:' + v), (v) => post('acct:addig:' + v));
+    grid.append(add);
+    if (firstRun) { grid.style.gridTemplateColumns = 'minmax(180px, 220px)'; grid.style.justifyContent = 'center'; } else { grid.style.cssText = ''; }
+  }
+
+  const unhover = () => document.querySelectorAll('.item.hov').forEach((o) => o.classList.remove('hov'));
+  document.documentElement.addEventListener('mouseleave', unhover); window.addEventListener('blur', unhover);
+  document.addEventListener('pointermove', (e) => { if (!e.target.closest || !e.target.closest('.item')) unhover(); });
+
+
+  // ---------- First-start setup ----------
+  const setup = { steps: [], i: 0, key: '' };
+  const showStep = () => {
+    const name = setup.steps[setup.i];
+    document.querySelectorAll('#setup section').forEach((s) => s.classList.toggle('on', s.dataset.s === name));
+    $('dots').innerHTML = setup.steps.length > 1 ? setup.steps.map((_, i) => '<i class="' + (i === setup.i ? 'on' : i < setup.i ? 'past' : '') + '"></i>').join('') : '';
+    if (name === 'terms') $('terms').scrollTop = 0;
+    if (name === 'signin') { post('setup:ready'); setTimeout(() => $('su-name').focus(), 50); }
+  };
+  const go = (d) => { setup.i = Math.max(0, Math.min(setup.steps.length - 1, setup.i + d)); showStep(); };
+  document.querySelectorAll('#setup [data-next]').forEach((b) => b.onclick = () => go(1));
+  document.querySelectorAll('#setup [data-back]').forEach((b) => b.onclick = () => go(-1));
+  function renderTerms(md) {
+    const box = $('terms'); box.textContent = ''; let ul = null;
+    for (const line of md.split(/\r?\n/)) {
+      const t = line.trim(); if (!t) { ul = null; continue; }
+      let el;
+      if (/^#{1,3} /.test(t)) { el = document.createElement('h3'); el.textContent = t.replace(/^#+ /, ''); ul = null; box.append(el); }
+      else if (/^- /.test(t)) { if (!ul) { ul = document.createElement('ul'); box.append(ul); } el = document.createElement('li'); el.textContent = t.slice(2); ul.append(el); }
+      else { el = document.createElement('p'); el.textContent = t; ul = null; box.append(el); }
+    }
+  }
+  $('agree').onchange = () => { $('accept').disabled = !$('agree').checked; };
+  $('decline').onclick = () => post('setup:quit');
+  $('accept').onclick = () => { if (!$('agree').checked) return; post('setup:terms'); if (setup.steps.length > 1) go(1); };
+  document.querySelectorAll('#themes [data-t]').forEach((b) => b.onclick = () => post('theme:' + b.dataset.t));
+  $('st-default').onclick = () => post('store:default');
+  $('st-pick').onclick = () => post('store:pick');
+  $('sc-go').onclick = () => {
+    const w = [$('sc-desk').checked && 'desktop', $('sc-start').checked && 'start'].filter(Boolean).join(',');
+    if (w) post('shortcuts:' + w);
+    go(1);
+  };
+  $('su-name').onkeydown = (e) => { if (e.key === 'Enter') $('su-fb').click(); };
+  $('su-fb').onclick = () => post('acct:add:' + $('su-name').value.trim());
+  $('su-ig').onclick = () => post('acct:addig:' + $('su-name').value.trim());
+  function renderSetup(st) {
+    const su = st.setup;
+    let steps = su.first ? (su.terms ? ['terms', 'look', 'store', 'place', 'signin'] : su.done ? ['signin'] : ['look', 'store', 'place', 'signin']) : ['terms'];
+    // Accepting the terms mid-way must not reset the steps already on screen.
+    if (su.first && setup.steps[0] === 'terms' && setup.steps.length === 5) steps = setup.steps;
+    const key = steps.join();
+    if (key !== setup.key) { setup.key = key; setup.steps = steps; setup.i = 0; renderTerms(su.termsText || ''); }
+    $('t-title').textContent = su.first ? 'Welcome to FIG Light' : 'Updated terms of use';
+    $('t-sub').textContent = su.first ? 'Facebook and Instagram in one light app. Before you start, please read the terms of use.' : 'Please read and accept the FIG Light terms of use to keep using the app.';
+    document.querySelectorAll('#themes [data-t]').forEach((b) => b.classList.toggle('sel', b.dataset.t === (st.theme || 'system')));
+    $('st-default').classList.toggle('sel', !su.custom); $('st-pick').classList.toggle('sel', !!su.custom);
+    $('st-path').textContent = su.custom ? su.store : 'For example another drive with more space, or a USB drive to take your accounts with you.';
+    showStep();
+  }
+  // ---------- Theme button ----------
+  const THEMES = ['system', 'dark', 'light'], THEME_NAMES = { system: 'Match Windows', dark: 'Dark', light: 'Light' };
+  let theme = 'system';
+  $('themebtn').onclick = () => post('theme:' + THEMES[(THEMES.indexOf(theme) + 1) % 3]);
+
+  window.fbl = {
+    shortcuts(ok) { $('pin-tip').classList.toggle('ok', !!ok); },
+    state(st) {
+      document.body.className = (st.rail ? 'rail ' : '') + (/^ig:/.test(st.active) ? 'app-ig ' : '') + 'mode-' + st.mode + (st.setup ? ' setup' : '');
+      theme = st.theme || 'system'; $('themebtn').title = 'Theme: ' + THEME_NAMES[theme] + ' (click to change)';
+      if (st.setup) renderSetup(st);
+      unhover();
+      document.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('active', b.dataset.k === st.active));
+      const me = st.accounts.find((a) => a.id === st.account);
+      if (me) { $('me-name').textContent = me.name; paintAvatar($('me-av'), me); paintAvatar($('prof-av'), me); }
+      if (st.mode === 'accounts') renderAccounts(st); else closeSheet();
+    },
+    net(n) {
+      $('net').className = n === 'on' ? '' : n;
+      $('net').title = $('net-t').textContent = n === 'off' ? "You're offline" : "You're back online";
+      $('net-p').textContent = n === 'off' ? 'Showing what was saved last.' : "Refresh to see what's new.";
+    },
+    counts(m, n, extra, ig) {
+      setBadge('chats', ig ? 0 : m); setBadge('notifs', ig ? 0 : n); setBadge('ig:chats', ig ? m : 0); setBadge('ig:notifs', ig ? n : 0);
+      for (const k of ['friends', 'groups', 'market', 'reels']) setBadge(k, (extra && extra[k]) || 0);
+    },
+  };
+  post('ready');
+</script>
+</body>
+</html>

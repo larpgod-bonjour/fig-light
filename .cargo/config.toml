@@ -1,0 +1,4 @@
+# crt-static: no Visual C++ runtime needed on other PCs.
+# build.ps1 also keeps your own folder names out of the exe; use it for release builds.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

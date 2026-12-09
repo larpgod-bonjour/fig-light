@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "FIG Light links",
+  "version": "1.0",
+  "description": "Opens Facebook and Messenger links in the FIG Light desktop app instead of the browser.",
+  "permissions": ["declarativeNetRequestWithHostAccess", "storage"],
+  "host_permissions": ["*://facebook.com/*", "*://*.facebook.com/*", "*://messenger.com/*", "*://*.messenger.com/*", "*://fb.com/*", "*://*.fb.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "FIG Light links: on (click to turn off)" },
+  "web_accessible_resources": [{ "resources": ["go.html"], "matches": ["<all_urls>"] }]
+}
