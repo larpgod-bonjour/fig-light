@@ -2,6 +2,7 @@
 // One native window, one WebView2 browser process per active account, one Facebook page at a time.
 #![windows_subsystem = "windows"]
 
+mod call;
 mod glow;
 mod links;
 mod menu;
@@ -110,6 +111,8 @@ enum UserEvent {
     Ready,
     Section(String),
     Url(String),
+    /// A call window's page hung up (window.close()).
+    CallClosed(tao::window::WindowId),
     Title(String),
     Counts { msgs: u32, notifs: u32, friends: u32, extra: String },
     Route(String),
@@ -469,6 +472,18 @@ fn is_video_file(url: &str) -> bool {
     url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase().ends_with(".mp4")
 }
 
+/// A Facebook or Messenger call window (or the blank window Facebook opens before pointing it at one).
+fn is_call_window(url: &str) -> bool {
+    if url == "about:blank" || url.is_empty() {
+        return true;
+    }
+    if !is_facebook(url) {
+        return false;
+    }
+    let u = url.to_ascii_lowercase();
+    ["/groupcall", "/videocall", "/rtc/", "/calls/", "call_id=", "instagram.com/call"].iter().any(|p| u.contains(p))
+}
+
 fn is_blocked(url: &str) -> bool {
     let u = url.to_ascii_lowercase();
     let u = u.split(['?', '#']).next().unwrap_or("");
@@ -678,6 +693,7 @@ fn build_fb(
     theme: &str,
 ) -> wry::Result<WebView> {
     let (p_ipc, p_title, p_nav, p_new) = (proxy.clone(), proxy.clone(), proxy.clone(), proxy.clone());
+    let p_call = proxy.clone();
     let p_dl = proxy.clone();
     let under: menu::Under = Default::default();
     let under_ipc = under.clone();
@@ -741,7 +757,12 @@ fn build_fb(
             send(&p_nav, UserEvent::External(url));
             false
         })
-        .with_new_window_req_handler(move |url, _| {
+        .with_new_window_req_handler(move |url, features| {
+            // Voice and video calls run in their own window, in this profile (signed in, camera
+            // and microphone prompts work). Facebook opens it blank first, then points it at the call.
+            if is_call_window(&url) {
+                return call::open(features, &p_call);
+            }
             if let Some(real) = unwrap_link_shim(&url) {
                 send(&p_new, UserEvent::External(real));
             } else if is_media_file(&url) {
@@ -754,6 +775,7 @@ fn build_fb(
             NewWindowResponse::Deny
         });
     let fb = b.build_as_child(window)?;
+    call::allow_camera_and_mic(&fb.webview());
     let menu_log = links::is_test().then(|| app_dir().join("menu.log"));
     menu::install(&fb, under, move |url, video| send(&p_dl, UserEvent::Download { url, video }), menu_log);
     watch_navigation(&fb, proxy.clone(), last_nav);
@@ -1091,7 +1113,6 @@ fn main() -> wry::Result<()> {
     // Taskbar ping: which animation is current (a newer one, or opening the window, cancels it).
     let mut glow_gen: u32 = 0;
     let mut glow_ig = false;
-    let mut glowing = false;
     let mut last_ping: Option<Instant> = None;
     let ping = {
         let proxy = proxy.clone();
@@ -1109,10 +1130,12 @@ fn main() -> wry::Result<()> {
         use tao::platform::windows::WindowExtWindows;
         window.set_taskbar_icon(WinIcon::from_rgba(px, glow::size(), glow::size()).ok());
     };
-    set_taskbar(&window, glow::rest());
+    let mut tb = glow::Taskbar::new();
+    if let Some(px) = tb.draw() { set_taskbar(&window, px); }
 
     event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
+        call::remember(target);
         if let Event::LoopDestroyed = event {
             session = None; // close the pages properly, so everything they hold is written down
             return;
@@ -1153,13 +1176,14 @@ fn main() -> wry::Result<()> {
                 WindowEvent::Focused(true) => {
                     let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Normal);
                     // Seen: the glow goes away.
-                    if glowing { glow_gen += 1; glowing = false; set_taskbar(&window, glow::rest()); }
+                    if tb.glow > 0.0 { glow_gen += 1; tb.glow = 0.0; }
                     let (m, n) = counts.effective();
                     counts.shown_msgs = m;
                     counts.shown_notifs = n;
                 }
                 _ => {}
             },
+            Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. } if call::is_call(window_id) => call::close(window_id),
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
                 s.widget = None;
                 settings.widget = false;
@@ -1271,6 +1295,7 @@ fn main() -> wry::Result<()> {
                     }
                 }
                 UserEvent::Url(url) => { let _ = s.fb.load_url(&url); }
+                UserEvent::CallClosed(id) => call::close(id),
                 UserEvent::External(url) => open_external(&url),
                 UserEvent::OpenLink(url) => {
                     show_main(&window, s);
@@ -1350,8 +1375,8 @@ fn main() -> wry::Result<()> {
                     let last = i + 1 == glow::STEPS.len();
                     // Already looking at it: pulse, then back to normal.
                     let k = if last && window.is_visible() && window.is_focused() { 0.0 } else { glow::STEPS[i] };
-                    glowing = k > 0.0;
-                    set_taskbar(&window, glow::frame(k, glow_ig));
+                    tb.glow = k;
+                    tb.ig_glow = glow_ig;
                 }
                 UserEvent::WebNotify { title, body } => {
                     if !last_ping.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
@@ -1641,5 +1666,21 @@ fn main() -> wry::Result<()> {
             counts.shown_msgs = m;
             counts.shown_notifs = n;
         }
+        // Taskbar button: F or IG for what is open, the unread badge, and the glow.
+        tb.face = if mode != Mode::App { glow::Face::Fig } else if is_ig(&settings.last) { glow::Face::Instagram } else { glow::Face::Facebook };
+        tb.badge = { let (m, n) = counts.effective(); m + n };
+        if let Some(px) = tb.draw() { set_taskbar(&window, px); }
     });
+}
+
+#[cfg(test)]
+mod call_tests {
+    #[test]
+    fn call_windows() {
+        assert!(super::is_call_window("about:blank"));
+        assert!(super::is_call_window("https://www.facebook.com/groupcall/ROOM:123/?call_id=9"));
+        assert!(super::is_call_window("https://www.messenger.com/groupcall/ROOM:1/"));
+        assert!(!super::is_call_window("https://www.facebook.com/messages/t/123"));
+        assert!(!super::is_call_window("https://example.com/groupcall/"));
+    }
 }

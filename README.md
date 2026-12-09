@@ -42,7 +42,8 @@
 | ⬇️ **Download photos & videos** | Right-click → *Download photo* / *Download video*. Saved to `Downloads\FIG Light`. |
 | 🌗 **Dark, light or match Windows** | Change it any time with the theme button at the bottom of the sidebar. |
 | 🔔 **Notifications** | Alerts for new messages and notifications, plus a count on the tray icon. |
-| ✨ **Taskbar ping** | The taskbar icon pulses on every new notification: blue for Facebook, orange-to-purple for Instagram. |
+| ✨ **Taskbar ping** | The taskbar icon pulses on every new notification: blue for Facebook, orange-to-purple for Instagram. It shows **F** or **IG** for what is open, with a red unread count. |
+| 📞 **Calls** | Voice and video calls open in their own FIG Light window, with camera and microphone ready. |
 | 📴 **Works offline** | Pages you've viewed are saved, so you can still read them without internet. |
 | 🚀 **Guided first start** | Terms, look, where to keep your accounts, Desktop/Start shortcuts, then sign in. |
 
