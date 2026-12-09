@@ -85,6 +85,7 @@ const SECTIONS: &[(&str, &str)] = &[
     ("ig:chats", "https://www.instagram.com/direct/inbox/"),
     ("ig:reels", "https://www.instagram.com/reels/"),
     ("ig:explore", "https://www.instagram.com/explore/"),
+    ("ig:search", "https://www.instagram.com/explore/search/"),
     ("ig:notifs", "https://www.instagram.com/notifications/"),
     ("ig:profile", "https://www.instagram.com/me/"),
 ];

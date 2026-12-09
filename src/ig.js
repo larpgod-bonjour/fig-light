@@ -91,6 +91,14 @@
   const go = (key, url) => {
     const t = new URL(url, location.origin);
     let el = null;
+    // Search: Instagram's own button opens its search page; then put the cursor in the box.
+    if (key === 'ig:search') {
+      const focus = (n) => { const i = [...document.querySelectorAll('input')].find((x) => /search/i.test(x.placeholder || x.getAttribute('aria-label') || '')); if (i) i.focus(); else if (n) setTimeout(() => focus(n - 1), 150); };
+      const b = /^\/explore\/search/.test(location.pathname) ? null : byIcon(/^search$/i);
+      if (b) b.click(); else if (!/^\/explore\/search/.test(location.pathname)) location.assign(t.href);
+      focus(20);
+      return;
+    }
     if (key === 'ig:profile') el = profileLink();
     else if (key === 'ig:notifs') el = byIcon(/^notifications$/i);
     else if (t.pathname === location.pathname) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
@@ -132,7 +140,7 @@
     if (open) return;
     if (p === lastPath) return;
     lastPath = p;
-    const k = p === '/' ? 'ig:feed' : /^\/direct\//.test(p) ? 'ig:chats' : /^\/reels\//.test(p) ? 'ig:reels' : /^\/explore\//.test(p) ? 'ig:explore' : mePath === p ? 'ig:profile' : '';
+    const k = p === '/' ? 'ig:feed' : /^\/direct\//.test(p) ? 'ig:chats' : /^\/reels\//.test(p) ? 'ig:reels' : /^\/explore\/search/.test(p) ? 'ig:search' : /^\/explore\//.test(p) ? 'ig:explore' : mePath === p ? 'ig:profile' : '';
     if (k) send({ t: 'route', key: k });
   };
   const num = (el) => {
