@@ -22,7 +22,7 @@ FIG Light is a small desktop app (about 1.5 MB) that opens Facebook and Instagra
 
 ## Download and install
 
-1. Go to the [Releases](../../releases) page and download **FIG Light.exe**.
+1. Go to the [latest release](https://github.com/larpgod-bonjour/fig-light/releases/latest) and download **FIG-Light.exe**.
 2. Double-click it. There is no installer: setup happens inside the app.
 3. Windows may show *"Windows protected your PC"* because the app is new and not signed with a paid certificate. Click **More info**, then **Run anyway**.
 
