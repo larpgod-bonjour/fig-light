@@ -3,6 +3,7 @@
 #![windows_subsystem = "windows"]
 
 mod call;
+mod trackers;
 mod engine;
 mod overlay;
 mod glow;
@@ -486,6 +487,10 @@ fn is_call_window(url: &str) -> bool {
     ["/groupcall", "/videocall", "/rtc/", "/calls/", "call_id=", "instagram.com/call"].iter().any(|p| u.contains(p))
 }
 
+fn blocked_label(n: usize) -> String {
+    match n { 0 => "No Meta trackers blocked yet".into(), 1 => "1 Meta tracker blocked".into(), n => format!("{n} Meta trackers blocked") }
+}
+
 fn is_blocked(url: &str) -> bool {
     let u = url.to_ascii_lowercase();
     let u = u.split(['?', '#']).next().unwrap_or("");
@@ -722,6 +727,7 @@ fn build_fb(
         .with_bounds(bounds)
         .with_additional_browser_args(browser_args())
         .with_initialization_script(init)
+        .with_initialization_script_for_main_only(trackers::page_script(), false)
         .with_custom_protocol(offline::SCHEME.into(), move |_, req| store_web.respond(&req))
         .with_ipc_handler(move |req| {
             if req.body().starts_with("{\"t\":\"media\"") {
@@ -779,6 +785,7 @@ fn build_fb(
         });
     let fb = b.build_as_child(window)?;
     call::allow_camera_and_mic(&fb.webview());
+    trackers::block(&fb.webview());
     let menu_log = links::is_test().then(|| app_dir().join("menu.log"));
     menu::install(&fb, under, move |url, video| send(&p_dl, UserEvent::Download { url, video }), menu_log);
     watch_navigation(&fb, proxy.clone(), last_nav);
@@ -1097,7 +1104,10 @@ fn main() -> wry::Result<()> {
     let mi_links = MenuItem::new("Open Facebook links from browsers…", true, None);
     let mi_shortcuts = MenuItem::new("Add to Desktop and Start menu", true, None);
     let mi_quit = MenuItem::new("Quit", true, None);
-    let _ = menu.append_items(&[&mi_show, &mi_accounts, &mi_widget, &mi_toasts, &mi_sound, &mi_links, &mi_shortcuts, &PredefinedMenuItem::separator(), &mi_quit]);
+    // Shows how many of Meta's analytics calls were answered inside FIG Light (see trackers.rs).
+    let mi_blocked = MenuItem::new(blocked_label(0), false, None);
+    let mut blocked_shown = 0;
+    let _ = menu.append_items(&[&mi_show, &mi_accounts, &mi_widget, &mi_toasts, &mi_sound, &mi_links, &mi_shortcuts, &PredefinedMenuItem::separator(), &mi_blocked, &PredefinedMenuItem::separator(), &mi_quit]);
     let tray: TrayIcon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
@@ -1683,6 +1693,8 @@ fn main() -> wry::Result<()> {
         if let Some(px) = tb.draw() { set_taskbar(&window, px); }
         let unread = { let (m, n) = counts.effective(); (m + n) as usize };
         { use tao::platform::windows::WindowExtWindows; badge.set(window.hwnd(), unread); }
+        let b = trackers::blocked();
+        if b != blocked_shown { blocked_shown = b; mi_blocked.set_text(blocked_label(b)); }
     });
 }
 

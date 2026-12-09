@@ -109,6 +109,7 @@ Between steps 2 and 3 you also choose where your accounts are kept and whether t
 
 - **No servers, no accounts, no tracking.** FIG Light sends nothing to its developer.
 - **Nothing sent to Microsoft by the built-in browser engine.** WebView2's Microsoft services (SmartScreen, translation, sync, background updates) are off, and crash reports stay on your PC instead of being uploaded.
+- **Fewer Meta trackers.** Facebook's and Instagram's background analytics calls (what you see, click and scroll past, timings, performance logs) are answered inside FIG Light and never sent. The tray menu shows how many were blocked. Meta still sees what you do on its sites, as in any browser.
 - **Your password never touches FIG Light.** You sign in on Facebook's and Instagram's own pages.
 - **Everything stays on your PC**: in `%LOCALAPPDATA%\fbLite`, or a folder you pick during setup (another drive or a USB stick works too).
 - **Removing an account** from FIG Light deletes its data from your PC. Your Facebook or Instagram account itself is untouched.

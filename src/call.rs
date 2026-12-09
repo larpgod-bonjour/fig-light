@@ -76,6 +76,7 @@ fn build(features: NewWindowFeatures, proxy: &EventLoopProxy<UserEvent>) -> Opti
         .ok()?;
     let core = wv.webview();
     allow_camera_and_mic(&core);
+    crate::trackers::block(&core);
     // The page hangs up with window.close(): close the window too.
     let p_close = proxy.clone();
     let handler = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
