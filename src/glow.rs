@@ -89,5 +89,9 @@ fn dump_frames() {
         for (name, k, ig) in [("rest", 0.0, false), ("fb1", 1.0, false), ("fbhold", HOLD, false), ("ig1", 1.0, true), ("ighold", HOLD, true)] {
             std::fs::write(format!("{dir}/{name}.rgba"), frame(k, ig)).unwrap();
         }
+        for (i, k) in STEPS.iter().enumerate() {
+            std::fs::write(format!("{dir}/seq-fb-{i}.rgba"), frame(*k, false)).unwrap();
+            std::fs::write(format!("{dir}/seq-ig-{i}.rgba"), frame(*k, true)).unwrap();
+        }
     }
 }

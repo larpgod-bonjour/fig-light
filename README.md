@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/fb-feed.jpg" alt="FIG Light showing the Facebook feed with its sidebar" width="92%">
+  <img src="docs/demo.gif" alt="FIG Light: accounts, Facebook feed, chats, Instagram and the light theme" width="92%">
 </p>
 
 > [!NOTE]
@@ -42,14 +42,20 @@
 | ⬇️ **Download photos & videos** | Right-click → *Download photo* / *Download video*. Saved to `Downloads\FIG Light`. |
 | 🌗 **Dark, light or match Windows** | Change it any time with the theme button at the bottom of the sidebar. |
 | 🔔 **Notifications** | Alerts for new messages and notifications, plus a count on the tray icon. |
+| ✨ **Taskbar ping** | The taskbar icon pulses on every new notification: blue for Facebook, orange-to-purple for Instagram. |
 | 📴 **Works offline** | Pages you've viewed are saved, so you can still read them without internet. |
 | 🚀 **Guided first start** | Terms, look, where to keep your accounts, Desktop/Start shortcuts, then sign in. |
 
 ## 📸 Screenshots
 
+<p align="center"><img src="docs/taskbar-glow.gif" alt="The taskbar icon glowing blue for Facebook and orange-purple for Instagram" width="300"><br><sub>Taskbar ping on new notifications</sub></p>
+
 <table>
   <tr>
+    <td width="50%"><img src="docs/fb-feed.jpg" alt="Facebook feed"><p align="center"><b>Facebook</b></p></td>
     <td width="50%"><img src="docs/fb-chats.jpg" alt="Facebook chats"><p align="center"><b>Chats</b></p></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/ig-feed.jpg" alt="Instagram feed"><p align="center"><b>Instagram</b></p></td>
   </tr>
   <tr>
