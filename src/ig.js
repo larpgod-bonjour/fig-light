@@ -8,6 +8,7 @@
   const CSS = `
   .__fb-dark-mode, .__fb-dark-mode:root { --ig-primary-background: 13,15,19 !important; --ig-secondary-background: 22,25,32 !important;
     --ig-elevated-background: 26,30,38 !important; --ig-separator: 38,43,53 !important; }
+  html.fbl-igsearch .fbl-iggrid { display: none !important; }
   ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: rgba(128,140,160,.35); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
   @media (prefers-color-scheme: dark) { html, #splash-screen { background: #0d0f13 !important; } }
@@ -75,6 +76,9 @@
   const panel = () => { const p = document.querySelector('.fbl-ignav'); return p && !p.querySelector('a[href="/reels/"]') && p.querySelector('[role="button"] svg, button svg') ? p : null; };
   // "Create" lives in Instagram's own (hidden) menu: press it for the sidebar's Create button.
   window.fblCreate = () => {
+    // Already open: pressing again must not stack another one.
+    const up = [...document.querySelectorAll('[role="dialog"]')].some((d) => d.getBoundingClientRect().height > 0 && d.querySelector('input[type="file"]'));
+    if (up) return;
     const open = panel();
     const press = () => { const el = byIcon(/^(new post|create)$/i); if (el) el.click(); else location.assign('/create/select/'); };
     if (open) { open.querySelector('[role="button"] svg, button svg').closest('[role="button"], button').click(); setTimeout(press, 300); } else press();
@@ -91,14 +95,19 @@
   const go = (key, url) => {
     const t = new URL(url, location.origin);
     let el = null;
-    // Search: Instagram's own button opens its search page; then put the cursor in the box.
+    // Search: Instagram's search lives on the Explore page. Show only the box and its
+    // recent searches / results (the Explore grid is hidden), with the cursor in the box.
     if (key === 'ig:search') {
-      const focus = (n) => { const i = [...document.querySelectorAll('input')].find((x) => /search/i.test(x.placeholder || x.getAttribute('aria-label') || '')); if (i) i.focus(); else if (n) setTimeout(() => focus(n - 1), 150); };
-      const b = /^\/explore\/search/.test(location.pathname) ? null : byIcon(/^search$/i);
-      if (b) b.click(); else if (!/^\/explore\/search/.test(location.pathname)) location.assign(t.href);
+      searching(true);
+      const focus = (n) => { const i = searchBox(); if (i) { i.focus(); i.click(); } else if (n) setTimeout(() => focus(n - 1), 150); };
+      const onExplore = /^\/explore\//.test(location.pathname);
+      const b = onExplore ? null : byIcon(/^search$/i);
+      if (b) b.click(); else if (!onExplore) location.assign(t.href);
       focus(20);
       return;
     }
+    searching(false);
+    if (key === 'ig:explore') { const i = searchBox(); if (i && document.activeElement === i) i.blur(); }
     if (key === 'ig:profile') el = profileLink();
     else if (key === 'ig:notifs') el = byIcon(/^notifications$/i);
     else if (t.pathname === location.pathname) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
@@ -133,14 +142,31 @@
   // ---- which section, badges, sign-in ----
   let lastPath = null, lastCounts = '', lastAuth = '', lastAvatar = '';
   let wasOpen = false;
+  // Search mode: on the Explore page but showing only search.
+  let searchOn = false;
+  const searchBox = () => [...document.querySelectorAll('input')].find((x) => /search/i.test(x.placeholder || x.getAttribute('aria-label') || ''));
+  const searching = (on) => { searchOn = on; lastPath = null; document.documentElement.classList.toggle('fbl-igsearch', on); };
+  const markGrid = () => {
+    if (!searchOn) return;
+    const box = searchBox(), main = document.querySelector('main');
+    const post = main && main.querySelector('a[href*="/p/"], a[href*="/reel/"]');
+    if (!box || !post || post.closest('.fbl-iggrid')) return;
+    // The biggest block holding the posts but not the search box.
+    let e = post;
+    while (e.parentElement && e.parentElement !== main && !e.parentElement.contains(box)) e = e.parentElement;
+    if (!e.contains(box)) e.classList.add('fbl-iggrid');
+  };
   const route = () => {
+    if (/^\/explore\/search/.test(location.pathname) && !searchOn) searching(true);
+    else if (searchOn && !/^\/explore\//.test(location.pathname)) searching(false);
+    markGrid();
     const p = location.pathname, open = !!panel();
     if (wasOpen && !open) lastPath = null; // panel closed: back to highlighting the page itself
     wasOpen = open;
     if (open) return;
     if (p === lastPath) return;
     lastPath = p;
-    const k = p === '/' ? 'ig:feed' : /^\/direct\//.test(p) ? 'ig:chats' : /^\/reels\//.test(p) ? 'ig:reels' : /^\/explore\/search/.test(p) ? 'ig:search' : /^\/explore\//.test(p) ? 'ig:explore' : mePath === p ? 'ig:profile' : '';
+    const k = p === '/' ? 'ig:feed' : /^\/direct\//.test(p) ? 'ig:chats' : /^\/reels\//.test(p) ? 'ig:reels' : searchOn ? 'ig:search' : /^\/explore\//.test(p) ? 'ig:explore' : mePath === p ? 'ig:profile' : '';
     if (k) send({ t: 'route', key: k });
   };
   const num = (el) => {

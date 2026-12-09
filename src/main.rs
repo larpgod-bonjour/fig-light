@@ -2,6 +2,7 @@
 // One native window, one WebView2 browser process per active account, one Facebook page at a time.
 #![windows_subsystem = "windows"]
 
+mod glow;
 mod links;
 mod menu;
 mod offline;
@@ -114,6 +115,8 @@ enum UserEvent {
     Route(String),
     Prefetch(String),
     WebNotify { title: String, body: String },
+    /// Taskbar glow animation: (which ping, frame number).
+    Glow(u32, usize),
     Auth { ig: bool, login_page: bool, uid: Option<String> },
     /// Switch between Facebook (false) and Instagram (true).
     SwitchApp(bool),
@@ -1085,6 +1088,29 @@ fn main() -> wry::Result<()> {
     let mut want_widget = settings.widget;
     let mut net = Net::On;
 
+    // Taskbar ping: which animation is current (a newer one, or opening the window, cancels it).
+    let mut glow_gen: u32 = 0;
+    let mut glow_ig = false;
+    let mut glowing = false;
+    let mut last_ping: Option<Instant> = None;
+    let ping = {
+        let proxy = proxy.clone();
+        move |generation: u32| {
+            let proxy = proxy.clone();
+            std::thread::spawn(move || {
+                for i in 0..glow::STEPS.len() {
+                    if proxy.send_event(UserEvent::Glow(generation, i)).is_err() { return; }
+                    std::thread::sleep(Duration::from_millis(glow::FRAME_MS));
+                }
+            });
+        }
+    };
+    let set_taskbar = |window: &Window, px: Vec<u8>| {
+        use tao::platform::windows::WindowExtWindows;
+        window.set_taskbar_icon(WinIcon::from_rgba(px, glow::size(), glow::size()).ok());
+    };
+    set_taskbar(&window, glow::rest());
+
     event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
         if let Event::LoopDestroyed = event {
@@ -1126,6 +1152,8 @@ fn main() -> wry::Result<()> {
                 }
                 WindowEvent::Focused(true) => {
                     let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Normal);
+                    // Seen: the glow goes away.
+                    if glowing { glow_gen += 1; glowing = false; set_taskbar(&window, glow::rest()); }
                     let (m, n) = counts.effective();
                     counts.shown_msgs = m;
                     counts.shown_notifs = n;
@@ -1212,6 +1240,8 @@ fn main() -> wry::Result<()> {
                     } else {
                         let js = format!("window.fblGo?fblGo({key:?},{url:?}):location.assign({url:?})");
                         if s.fb.evaluate_script(&js).is_err() { let _ = s.fb.load_url(url); }
+                        // Typing goes to the page's search box, not the sidebar that was clicked.
+                        if key == "ig:search" { let _ = s.fb.focus(); }
                     }
                     if is_ig(&key) != is_ig(&settings.last) {
                         counts = Counts::new();
@@ -1315,7 +1345,21 @@ fn main() -> wry::Result<()> {
                     refresh_counts = true;
                     signin::keep(&s.fb, app.join("signin.log")); // Facebook renews the sign-in now and then
                 }
+                UserEvent::Glow(generation, i) => {
+                    if generation != glow_gen { return; }
+                    let last = i + 1 == glow::STEPS.len();
+                    // Already looking at it: pulse, then back to normal.
+                    let k = if last && window.is_visible() && window.is_focused() { 0.0 } else { glow::STEPS[i] };
+                    glowing = k > 0.0;
+                    set_taskbar(&window, glow::frame(k, glow_ig));
+                }
                 UserEvent::WebNotify { title, body } => {
+                    if !last_ping.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
+                        last_ping = Some(Instant::now());
+                        glow_gen += 1;
+                        glow_ig = is_ig(&settings.last);
+                        ping(glow_gen);
+                    }
                     if settings.toasts {
                         counts.last_web_toast = Some(Instant::now());
                         let from = settings.active().map(|a| a.name.clone()).unwrap_or_default();
@@ -1576,6 +1620,13 @@ fn main() -> wry::Result<()> {
             if (total > 0) != tray_badge {
                 tray_badge = total > 0;
                 let _ = tray.set_icon(TrayIco::from_rgba(icon_rgba(tray_badge), 32, 32).ok());
+            }
+            // Taskbar ping on every new message or notification.
+            if (m > counts.shown_msgs || n > counts.shown_notifs) && !last_ping.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
+                last_ping = Some(Instant::now());
+                glow_gen += 1;
+                glow_ig = is_ig(&settings.last);
+                ping(glow_gen);
             }
             // Native toast only when counts go up and Facebook didn't already send a real notification.
             let recent_web = counts.last_web_toast.is_some_and(|t| t.elapsed() < Duration::from_secs(15));
