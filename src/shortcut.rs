@@ -9,8 +9,24 @@ use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, SetCurrentProcessExplicitAppUserModelID, ShellLink, KF_FLAG_DEFAULT,
 };
 
-/// Same id on the window and on the shortcuts: a taskbar pin then reopens FIG Light through the Start menu shortcut.
+/// The process's id, also on the shortcuts (Windows needs the Start menu shortcut to show notifications).
 pub const APP_ID: &str = "FIGLight.App";
+
+/// The taskbar id of FIG Light's windows. No shortcut carries it on purpose: when a shortcut has
+/// a window's id, Windows draws the shortcut's fixed icon on the button instead of the window's
+/// live one (F, IG, the glow). The process keeps APP_ID, which notifications use.
+pub const WINDOW_ID: &str = "FIGLight.Window";
+
+pub fn set_window_id(hwnd: isize) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::Shell::PropertiesSystem::SHGetPropertyStoreForWindow;
+    unsafe {
+        if let Ok(store) = SHGetPropertyStoreForWindow::<IPropertyStore>(HWND(hwnd as _)) {
+            let _ = store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(WINDOW_ID));
+            let _ = store.Commit();
+        }
+    }
+}
 
 pub fn set_app_id() {
     unsafe {
@@ -65,6 +81,8 @@ fn make_link(exe: &Path, lnk: &Path) -> windows::core::Result<()> {
 /// Make the chosen shortcuts. Runs on its own thread; reports whether everything worked.
 pub fn create(desktop: bool, start: bool) -> bool {
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
+    // A developer copy (FBLITE_TEST) must never repoint the user's real shortcuts at itself.
+    if crate::links::is_test() { return true; }
     let Some(exe) = install() else { return false };
     let mut ok = true;
     if desktop {

@@ -3,6 +3,7 @@
 #![windows_subsystem = "windows"]
 
 mod call;
+mod overlay;
 mod glow;
 mod links;
 mod menu;
@@ -1030,8 +1031,12 @@ fn main() -> wry::Result<()> {
         .with_inner_size(LogicalSize::new(1180.0, 820.0))
         .with_min_inner_size(LogicalSize::new(420.0, 480.0))
         .with_window_icon(WinIcon::from_rgba(icon_rgba(false), 32, 32).ok())
+        .with_visible(false)
         .build(&event_loop)
         .expect("window");
+    // Its own taskbar id, set before it first shows, so the taskbar draws its live icon (F, IG, glow).
+    { use tao::platform::windows::WindowExtWindows; shortcut::set_window_id(window.hwnd()); }
+    window.set_visible(true);
 
     // The logo plays while everything below starts up.
     let ready = Arc::new(AtomicBool::new(false));
@@ -1128,10 +1133,12 @@ fn main() -> wry::Result<()> {
     };
     let set_taskbar = |window: &Window, px: Vec<u8>| {
         use tao::platform::windows::WindowExtWindows;
-        window.set_taskbar_icon(WinIcon::from_rgba(px, glow::size(), glow::size()).ok());
+        // Never hand Windows "no icon": a frame that can't be made keeps the one already showing.
+        if let Ok(icon) = WinIcon::from_rgba(px, glow::size(), glow::size()) { window.set_taskbar_icon(Some(icon)); }
     };
     let mut tb = glow::Taskbar::new();
     if let Some(px) = tb.draw() { set_taskbar(&window, px); }
+    let mut badge = overlay::Overlay::default();
 
     event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -1177,6 +1184,7 @@ fn main() -> wry::Result<()> {
                     let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Normal);
                     // Seen: the glow goes away.
                     if tb.glow > 0.0 { glow_gen += 1; tb.glow = 0.0; }
+                    badge.refresh();
                     let (m, n) = counts.effective();
                     counts.shown_msgs = m;
                     counts.shown_notifs = n;
@@ -1666,10 +1674,11 @@ fn main() -> wry::Result<()> {
             counts.shown_msgs = m;
             counts.shown_notifs = n;
         }
-        // Taskbar button: F or IG for what is open, the unread badge, and the glow.
+        // Taskbar button: F or IG for what is open, the glow, and the unread overlay.
         tb.face = if mode != Mode::App { glow::Face::Fig } else if is_ig(&settings.last) { glow::Face::Instagram } else { glow::Face::Facebook };
-        tb.badge = { let (m, n) = counts.effective(); m + n };
         if let Some(px) = tb.draw() { set_taskbar(&window, px); }
+        let unread = { let (m, n) = counts.effective(); (m + n) as usize };
+        { use tao::platform::windows::WindowExtWindows; badge.set(window.hwnd(), unread); }
     });
 }
 

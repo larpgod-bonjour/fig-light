@@ -51,8 +51,11 @@ fn build(features: NewWindowFeatures, proxy: &EventLoopProxy<UserEvent>) -> Opti
         .with_inner_size(LogicalSize::new(w, h))
         .with_min_inner_size(LogicalSize::new(480.0, 360.0))
         .with_window_icon(Icon::from_rgba(icon_rgba(false), 32, 32).ok())
+        .with_visible(false)
         .build(target)
         .ok()?;
+    { use tao::platform::windows::WindowExtWindows; crate::shortcut::set_window_id(win.hwnd()); } // groups with the main window
+    win.set_visible(true);
     let id = win.id();
     let p_nav = proxy.clone();
     let p_new = proxy.clone();
