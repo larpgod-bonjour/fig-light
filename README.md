@@ -1,44 +1,117 @@
-# FIG Light
+<p align="center">
+  <img src="docs/banner.png" alt="FIG Light: Facebook and Instagram in one light Windows app" width="100%">
+</p>
 
-**Facebook and Instagram in one light Windows app.**
+<p align="center">
+  <a href="https://github.com/larpgod-bonjour/fig-light/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/larpgod-bonjour/fig-light?style=for-the-badge&color=2d88ff&label=Download"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0b0d12?style=for-the-badge&logo=windows&logoColor=white">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/github/license/larpgod-bonjour/fig-light?style=for-the-badge&color=e1306c"></a>
+  <img alt="Built with Rust" src="https://img.shields.io/badge/Built%20with-Rust-ff9a3d?style=for-the-badge&logo=rust&logoColor=white">
+</p>
 
-FIG Light is a small desktop app (about 1.5 MB) that opens Facebook and Instagram in their own window, with a clean sidebar, instead of a heavy browser tab.
+<p align="center">
+  <b>Facebook and Instagram side by side, in a small, fast window of their own.</b><br>
+  No heavy browser tabs. No tracking. About 1.5&nbsp;MB.
+</p>
 
-> FIG Light is an independent project. It is not made, endorsed or supported by Meta, Facebook or Instagram.
-> It shows the normal facebook.com and instagram.com websites; your sign-in goes straight to them.
+<p align="center">
+  <a href="https://github.com/larpgod-bonjour/fig-light/releases/latest"><b>⬇ Download FIG Light</b></a>
+  &nbsp;·&nbsp; <a href="#-features">Features</a>
+  &nbsp;·&nbsp; <a href="#-screenshots">Screenshots</a>
+  &nbsp;·&nbsp; <a href="#-get-started">Get started</a>
+  &nbsp;·&nbsp; <a href="#-privacy">Privacy</a>
+</p>
 
-## Features
+<p align="center">
+  <img src="docs/fb-feed.jpg" alt="FIG Light showing the Facebook feed with its sidebar" width="92%">
+</p>
 
-- **Facebook and Instagram together.** Switch between them from the sidebar, with Feed, Chats, Reels, Notifications and more one click away (Ctrl+1 to Ctrl+6).
-- **Quick setup.** The first time you open it, FIG Light walks you through the terms, light or dark look, where to keep your accounts, shortcuts, and signing in.
-- **Dark, light or match Windows.** Switch any time with the theme button at the bottom of the sidebar.
-- **Light.** Uses the Edge engine already built into Windows, starts fast, and uses less memory when it sits in the background.
-- **Stays signed in** after you close it or restart your PC.
-- **Several accounts.** Add more than one Facebook or Instagram account and switch between them.
-- **Download photos and videos.** Right-click a photo or video and choose *Download photo* or *Download video*. Files go to `Downloads\FIG Light`.
-- **Notifications** for new messages and alerts, with a count on the tray icon.
-- **Saves for offline.** Read pages you saved even without internet.
-- **Open Facebook links in FIG Light.** An optional browser extension sends Facebook links from Edge or Chrome to the app (see `extension/README.txt`).
+> [!NOTE]
+> FIG Light is an independent, unofficial app. It is not made, endorsed or supported by Meta, Facebook or Instagram.
+> It shows the normal facebook.com and instagram.com websites, and you sign in on their own pages.
+> *Names, photos and posts in these screenshots are blurred on purpose.*
 
-## Download and install
+## ✨ Features
 
-1. Go to the [latest release](https://github.com/larpgod-bonjour/fig-light/releases/latest) and download **FIG-Light.exe**.
-2. Double-click it. There is no installer: setup happens inside the app.
-3. Windows may show *"Windows protected your PC"* because the app is new and not signed with a paid certificate. Click **More info**, then **Run anyway**.
+| | |
+|---|---|
+| 🔀 **Facebook + Instagram together** | One click (or one shortcut) to switch between them, each with its own clean sidebar. |
+| 🪶 **Light and quick** | Uses the Edge engine already in Windows. Starts fast and saves memory when it sits in the background. |
+| 🔐 **Stays signed in** | Close it or restart your PC: you're still signed in next time. |
+| 👥 **Several accounts** | Personal, work, a shop page… each with its own separate sign-in. |
+| ⬇️ **Download photos & videos** | Right-click → *Download photo* / *Download video*. Saved to `Downloads\FIG Light`. |
+| 🌗 **Dark, light or match Windows** | Change it any time with the theme button at the bottom of the sidebar. |
+| 🔔 **Notifications** | Alerts for new messages and notifications, plus a count on the tray icon. |
+| 📴 **Works offline** | Pages you've viewed are saved, so you can still read them without internet. |
+| 🚀 **Guided first start** | Terms, look, where to keep your accounts, Desktop/Start shortcuts, then sign in. |
 
-Needs Windows 10 or 11 with the Microsoft Edge WebView2 Runtime (already included in Windows 11; FIG Light will point you to the download if it is missing).
+## 📸 Screenshots
 
-During setup you can add FIG Light to your Desktop and Start menu. FIG Light then keeps its own copy in `%LOCALAPPDATA%\Programs\FIG Light`, so the shortcuts keep working after you clean out Downloads. To pin it to the taskbar, right-click its taskbar icon and choose **Pin to taskbar** (Windows doesn't let apps pin themselves). You can add the shortcuts later from the tray icon menu.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/fb-chats.jpg" alt="Facebook chats"><p align="center"><b>Chats</b></p></td>
+    <td width="50%"><img src="docs/ig-feed.jpg" alt="Instagram feed"><p align="center"><b>Instagram</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/fb-light.jpg" alt="Light theme"><p align="center"><b>Light theme</b></p></td>
+    <td width="50%"><img src="docs/accounts.jpg" alt="Accounts screen"><p align="center"><b>Several accounts</b></p></td>
+  </tr>
+</table>
 
-Your settings and sign-ins stay on your own PC: in `%LOCALAPPDATA%\fbLite`, or in the folder you choose during setup (for example another drive or a USB drive). FIG Light has no servers and collects nothing.
+<details>
+<summary><b>First-start setup</b> (click to expand)</summary>
+<br>
+<table>
+  <tr>
+    <td width="33%"><img src="docs/setup-terms.jpg" alt="Terms of use"><p align="center">1. Terms of use</p></td>
+    <td width="33%"><img src="docs/setup-look.jpg" alt="Pick your look"><p align="center">2. Pick your look</p></td>
+    <td width="33%"><img src="docs/setup-signin.jpg" alt="Sign in"><p align="center">3. Sign in</p></td>
+  </tr>
+</table>
+Between steps 2 and 3 you also choose where your accounts are kept and whether to add Desktop and Start menu shortcuts.
+</details>
 
-## Uninstall
+## 🚀 Get started
 
-1. In FIG Light, remove your accounts (Switch account → ⋯ → Remove) to delete their data.
+1. Download **FIG-Light.exe** from the [latest release](https://github.com/larpgod-bonjour/fig-light/releases/latest).
+2. Double-click it. There's no installer: a short setup runs inside the app.
+3. If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**. This appears because the app is new and not signed with a paid certificate.
+
+**Needs** Windows 10 or 11 with the Microsoft Edge WebView2 Runtime (already part of Windows 11; FIG Light points you to it if it's missing).
+
+**Shortcuts:** during setup FIG Light can add itself to your Desktop and Start menu. It then keeps its own copy in `%LOCALAPPDATA%\Programs\FIG Light`, so the shortcuts keep working after you clean out Downloads. To **pin it to the taskbar**, right-click its taskbar icon → **Pin to taskbar** (Windows doesn't let apps pin themselves). You can add the shortcuts later from the tray icon menu.
+
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
+
+| Keys | Facebook | Instagram |
+|---|---|---|
+| `Ctrl+1` | Home | Home |
+| `Ctrl+2` | Chats | Messages |
+| `Ctrl+3` | Stories | Reels |
+| `Ctrl+4` | Reels | Explore |
+| `Ctrl+5` | Marketplace | Notifications |
+| `Ctrl+6` | Groups | Profile |
+| `Ctrl+7` | Friends | |
+| `Ctrl+8` | Notifications | |
+| `Ctrl+9` | Profile | |
+
+</details>
+
+## 🔒 Privacy
+
+- **No servers, no accounts, no tracking.** FIG Light sends nothing to its developer.
+- **Your password never touches FIG Light.** You sign in on Facebook's and Instagram's own pages.
+- **Everything stays on your PC**: in `%LOCALAPPDATA%\fbLite`, or a folder you pick during setup (another drive or a USB stick works too).
+- **Removing an account** from FIG Light deletes its data from your PC. Your Facebook or Instagram account itself is untouched.
+
+## 🧹 Uninstall
+
+1. In FIG Light, remove your accounts (**Switch account → ⋯ → Remove**) to delete their data.
 2. Quit FIG Light from the tray icon.
 3. Delete the FIG Light shortcuts, the folder `%LOCALAPPDATA%\Programs\FIG Light`, and `%LOCALAPPDATA%\fbLite`.
 
-## Build it yourself
+## 🛠 Build it yourself
 
 Install [Rust](https://rustup.rs), then in PowerShell:
 
@@ -46,12 +119,12 @@ Install [Rust](https://rustup.rs), then in PowerShell:
 .\build.ps1
 ```
 
-The app appears in `dist\FIG Light.exe`.
+The app appears in `dist\FIG Light.exe`. The optional browser extension that opens Facebook links in FIG Light is in [`extension/`](extension/README.txt).
 
-## Terms
+## 📄 Terms and license
 
 Using FIG Light means accepting the [Terms of Use](TERMS.md), which the app also shows the first time it opens. In short: be respectful, only download what you have the right to keep, and the app comes with no warranty.
 
-## License
+The code is open source under the [MIT License](LICENSE).
 
-FIG Light is open source under the [MIT License](LICENSE). The [Terms of Use](TERMS.md) cover using the app.
+<p align="center"><img src="docs/icon.png" width="56" alt="FIG Light icon"><br><sub>Made for people who just want Facebook and Instagram, without the rest of the browser.</sub></p>
