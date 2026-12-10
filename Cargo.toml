@@ -1,6 +1,6 @@
 [package]
 name = "fblite"
-version = "0.1.8"
+version = "0.1.9"
 edition = "2024"
 description = "Facebook and Instagram in one light Windows app"
 license = "MIT"

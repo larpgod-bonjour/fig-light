@@ -139,7 +139,8 @@ enum UserEvent {
     /// A Facebook page finished loading from the internet.
     NavOk,
     /// Save a photo/video file (from the right-click menu or a site's own "Download").
-    Download { url: String, video: bool },
+    /// `post: None` asks the page which post is open first.
+    Download { url: String, video: bool, post: Option<menu::Post> },
     /// First-start setup: terms accepted, sign-in step reached, theme, where account data lives, quit.
     AcceptTerms,
     SetupReady,
@@ -569,9 +570,10 @@ fn open_external(url: &str) {
     unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
 }
 
-/// A picture or video on Facebook's or Instagram's own file servers (what right-click Save may fetch).
+/// A picture or video on Meta's own file servers (what right-click Save may fetch). Downloading is
+/// safe from all of them: the file is only kept if it really is a picture or video.
 fn is_media_host(url: &str) -> bool {
-    web_host(url, true).is_some_and(|h| host_matches(&h, "fbcdn.net") || host_matches(&h, "cdninstagram.com"))
+    web_host(url, true).is_some_and(|h| ["fbcdn.net", "cdninstagram.com", "fbsbx.com"].iter().any(|d| host_matches(&h, d)))
 }
 
 fn toast(title: String, body: String) {
@@ -782,7 +784,7 @@ fn build_fb(
                 let v: serde_json::Value = serde_json::from_str(req.body()).unwrap_or_default();
                 let m: serde_json::Value = v["m"].as_str().and_then(|m| serde_json::from_str(m).ok()).unwrap_or_default();
                 let url = m["url"].as_str().unwrap_or("").to_string();
-                let found = m["kind"].as_str().map(|k| (std::time::Instant::now(), k == "video", url));
+                let found = m["kind"].as_str().map(|k| (std::time::Instant::now(), k == "video", url, menu::Post::from_json(&m["post"])));
                 if let Ok(mut u) = under_ipc.lock() { *u = found; }
                 return;
             }
@@ -801,7 +803,7 @@ fn build_fb(
                 return false;
             }
             if is_media_file(&url) {
-                send(&p_nav, UserEvent::Download { video: is_video_file(&url), url });
+                send(&p_nav, UserEvent::Download { video: is_video_file(&url), url, post: None });
                 return false;
             }
             if is_app_page(&url) {
@@ -822,7 +824,7 @@ fn build_fb(
             if let Some(real) = unwrap_link_shim(&url) {
                 send(&p_new, UserEvent::External(real));
             } else if is_media_file(&url) {
-                send(&p_new, UserEvent::Download { video: is_video_file(&url), url });
+                send(&p_new, UserEvent::Download { video: is_video_file(&url), url, post: None });
             } else if is_app_page(&url) && !is_blocked(&url) {
                 send(&p_new, UserEvent::Url(url));
             } else if !is_blocked(&url) {
@@ -834,7 +836,7 @@ fn build_fb(
     call::allow_camera_and_mic(&fb.webview());
     trackers::block(&fb.webview());
     let menu_log = links::is_test().then(|| app_dir().join("menu.log"));
-    menu::install(&fb, under, move |url, video| if is_media_host(&url) { send(&p_dl, UserEvent::Download { url, video }) }, menu_log);
+    menu::install(&fb, under, move |url, video, post| if is_media_host(&url) { send(&p_dl, UserEvent::Download { url, video, post: Some(post) }) }, menu_log);
     watch_navigation(&fb, proxy.clone(), last_nav);
     Ok(fb)
 }
@@ -1280,9 +1282,19 @@ fn main() -> wry::Result<()> {
                     push_net(s, net);
                     let _ = s.fb.load_url(&offline::view_url(&url));
                 }
-                UserEvent::Download { url, video } => {
+                UserEvent::Download { url, video, post: Some(post) } => {
                     let p = proxy.clone();
-                    menu::download(url, video, move |r| send(&p, UserEvent::Downloaded(r.ok().map(|f| f.display().to_string()))));
+                    menu::download(url, menu::file_stem(&post, video), move |r| send(&p, UserEvent::Downloaded(r.ok().map(|f| f.display().to_string()))));
+                }
+                UserEvent::Download { url, video, post: None } => {
+                    // Facebook's own Download button: name it after the post open on screen.
+                    let p = proxy.clone();
+                    let u = url.clone();
+                    let asked = s.fb.evaluate_script_with_callback("window.__fblPostNow ? __fblPostNow() : null", move |r| {
+                        let v: serde_json::Value = serde_json::from_str(&r).unwrap_or_default();
+                        send(&p, UserEvent::Download { url: u.clone(), video, post: Some(menu::Post::from_json(&v)) });
+                    });
+                    if asked.is_err() { send(&proxy, UserEvent::Download { url, video, post: Some(menu::Post::default()) }); }
                 }
                 UserEvent::Downloaded(file) => match file {
                     Some(f) => toast("Saved to Downloads › FIG Light".into(), std::path::Path::new(&f).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(f)),
@@ -1775,6 +1787,7 @@ mod trust_tests {
         }
         assert!(is_media_host("https://scontent.xx.fbcdn.net/v/a.jpg"));
         assert!(is_media_host("https://scontent.cdninstagram.com/v/a.mp4"));
+        assert!(is_media_host("https://cdn.fbsbx.com/v/t59/a.jpg"));
         for u in ["file:///C:/x.png", "http://192.168.1.1/reboot", "https://evil.com/fbcdn.net/a.jpg", "http://scontent.xx.fbcdn.net/a.jpg"] {
             assert!(!is_media_host(u), "{u}");
         }

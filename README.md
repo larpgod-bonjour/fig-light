@@ -39,7 +39,7 @@
 | 🪶 **Light and quick** | Uses the Edge engine already in Windows. Starts fast and saves memory when it sits in the background. |
 | 🔐 **Stays signed in** | Close it or restart your PC: you're still signed in next time, as in a browser. If Facebook signs you out every time you quit, turn on **Stay signed in after quitting** in the tray menu. |
 | 👥 **Several accounts** | Personal, work, a shop page… each with its own separate sign-in. |
-| ⬇️ **Download photos & videos** | Right-click → *Download photo* / *Download video*. Saved to `Downloads\FIG Light`. |
+| ⬇️ **Download photos & videos** | Right-click → *Download photo* / *Download video*. Saved to `Downloads\FIG Light`, named after who posted it and the caption. |
 | 🌗 **Dark, light or match Windows** | Change it any time with the theme button at the bottom of the sidebar. |
 | 🔔 **Notifications** | Alerts for new messages and notifications, plus a count on the tray icon. |
 | ✨ **Taskbar ping** | The taskbar icon pulses on every new notification: blue for Facebook, orange-to-purple for Instagram. It shows **F** or **IG** for what is open, with a red unread count. |
