@@ -35,7 +35,7 @@
   document.getElementById('close').onclick = () => post('closewidget');
   document.querySelectorAll('.tile').forEach((t) => t.onclick = () => post('nav:' + (ig ? 'ig:' : '') + t.dataset.k));
   const set = (id, v) => { const el = document.getElementById(id); el.textContent = v > 99 ? '99+' : v; el.classList.toggle('zero', !v); };
-  window.fbl = { counts(m, n, x, isIg) { ig = !!isIg; set('m', m); set('n', n); } };
+  window.fbl = { counts(m, n, x, isIg, im, inn) { ig = !!isIg; set('m', ig ? im : m); set('n', ig ? inn : n); } };
 </script>
 </body>
 </html>

@@ -63,14 +63,19 @@ const BROWSER_ARGS: &str = "--disable-background-networking --disable-component-
 --enable-features=NetworkServiceInProcess2 \
 --js-flags=--optimize-for-size";
 
+/// Graphics acceleration (the tray option). Off by default: drawing pages without the graphics card
+/// roughly halves the engine's memory, and keeps graphics-driver code out of reach of web pages.
+static GRAPHICS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Developer runs can add switches (e.g. to simulate being offline); normal runs never do.
 fn browser_args() -> String {
     if let (true, Ok(raw)) = (links::is_test(), std::env::var("FBLITE_RAWARGS")) {
         return raw; // developer runs: replace the switches entirely, to test them one by one
     }
+    let base = if GRAPHICS.load(std::sync::atomic::Ordering::Relaxed) { BROWSER_ARGS.to_string() } else { format!("{BROWSER_ARGS} --disable-gpu") };
     match std::env::var("FBLITE_ARGS") {
-        Ok(extra) if links::is_test() => format!("{BROWSER_ARGS} {extra}"),
-        _ => BROWSER_ARGS.to_string(),
+        Ok(extra) if links::is_test() => format!("{base} {extra}"),
+        _ => base,
     }
 }
 
@@ -118,10 +123,12 @@ enum UserEvent {
     /// A call window's page hung up (window.close()).
     CallClosed(tao::window::WindowId),
     Title(String),
-    Counts { msgs: u32, notifs: u32, friends: u32, extra: String },
+    Counts { ig: bool, msgs: u32, notifs: u32, dot: bool, friends: u32, extra: String },
     Route(String),
     Prefetch(String),
-    WebNotify { title: String, body: String },
+    /// The page sent a notification (its text is not used: pop-ups only say which app).
+    WebNotify,
+    WebNotifyDue(u64),
     /// Taskbar glow animation: (which ping, frame number).
     Glow(u32, usize),
     Auth { ig: bool, login_page: bool, uid: Option<String> },
@@ -222,6 +229,8 @@ struct Settings {
     /// Keep a sign-in Facebook meant to end when the browser closes (off unless the user turns it on:
     /// Facebook hands those out on purpose, for example on shared computers).
     stay_signed_in: bool,
+    /// Draw with the graphics card: smoother video, about twice the memory. Applies at next start.
+    graphics: bool,
 }
 
 impl Default for Settings {
@@ -240,6 +249,7 @@ impl Default for Settings {
             theme: "system".into(),
             setup_done: false,
             stay_signed_in: false,
+            graphics: false,
         }
     }
 }
@@ -336,26 +346,67 @@ enum Mode {
     Login,
 }
 
-struct Counts {
-    title_total: u32,
+/// Unread counts of one site (Facebook or Instagram), as its page last showed them.
+#[derive(Default, Clone, Copy)]
+struct SiteCounts {
     msgs: u32,
+    notifs: u32,
+    /// "Something new" without a number (Instagram's notifications dot).
+    dot: bool,
+    title_total: u32,
+    /// What was already announced (pinged or popped up).
+    shown: (u32, u32),
+    last_toast: Option<Instant>,
+}
+
+impl SiteCounts {
+    /// Badge counts when we have them; else the "(N) Facebook" title count. A dot counts as one.
+    fn effective(&self) -> (u32, u32) {
+        let notifs = self.notifs.max(self.title_total.saturating_sub(self.msgs)).max(u32::from(self.dot));
+        (self.msgs, notifs)
+    }
+    fn toasted_lately(&self) -> bool {
+        self.last_toast.is_some_and(|t| t.elapsed() < Duration::from_secs(6))
+    }
+}
+
+struct Counts {
+    fb: SiteCounts,
+    ig: SiteCounts,
     friends: u32,
     extra: String,
-    notifs: u32,
-    shown_msgs: u32,
-    shown_notifs: u32,
-    last_web_toast: Option<Instant>,
+    /// A notification the page itself sent: (which, Instagram?, counts then). Popped up a moment later,
+    /// once the counts tell whether it was a message.
+    web_notify: Option<(u64, bool, (u32, u32))>,
+    web_gen: u64,
 }
 
 impl Counts {
     fn new() -> Self {
-        Self { title_total: 0, msgs: 0, friends: 0, extra: "{}".into(), notifs: 0, shown_msgs: 0, shown_notifs: 0, last_web_toast: None }
+        Self { fb: SiteCounts::default(), ig: SiteCounts::default(), friends: 0, extra: "{}".into(), web_notify: None, web_gen: 0 }
     }
-    /// DOM badge counts when we have them; fall back to the "(N) Facebook" title count.
+    fn site(&mut self, ig: bool) -> &mut SiteCounts {
+        if ig { &mut self.ig } else { &mut self.fb }
+    }
+    /// Both sites together (taskbar, tray, window title).
     fn effective(&self) -> (u32, u32) {
-        let notifs = self.notifs.max(self.title_total.saturating_sub(self.msgs));
-        (self.msgs, notifs)
+        let ((a, b), (c, d)) = (self.fb.effective(), self.ig.effective());
+        (a + c, b + d)
     }
+    /// The user looked: nothing new to announce.
+    fn seen(&mut self) {
+        self.fb.shown = self.fb.effective();
+        self.ig.shown = self.ig.effective();
+    }
+}
+
+/// The simple pop-up: just which app, and whether it's a message.
+fn site_toast(settings: &Settings, ig: bool, what: &str) {
+    let body = match settings.active() {
+        Some(a) if settings.accounts.len() > 1 => format!("{what} for {}", a.name),
+        _ => what.to_string(),
+    };
+    toast(if ig { "Instagram" } else { "Facebook" }.into(), body);
 }
 
 /// Everything tied to one account's browser profile. Field order = drop order:
@@ -694,7 +745,8 @@ fn handle_fb_ipc(proxy: &EventLoopProxy<UserEvent>, saver: &mpsc::Sender<serde_j
                     extra.insert(k.into(), c.into());
                 }
             }
-            send(proxy, UserEvent::Counts { msgs: n("msgs"), notifs: n("notifs"), friends: n("friends"),
+            let flag = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
+            send(proxy, UserEvent::Counts { ig: flag("ig"), msgs: n("msgs"), notifs: n("notifs"), dot: flag("dot"), friends: n("friends"),
                 extra: serde_json::Value::Object(extra).to_string() });
         }
         Some("route") => {
@@ -713,7 +765,7 @@ fn handle_fb_ipc(proxy: &EventLoopProxy<UserEvent>, saver: &mpsc::Sender<serde_j
                 }
             }
         }
-        Some("notify") => send(proxy, UserEvent::WebNotify { title: s("title"), body: s("body") }),
+        Some("notify") => send(proxy, UserEvent::WebNotify),
         Some("nav") => send(proxy, UserEvent::Section(s("key"))),
         Some("igavatar") => {
             let url = v.get("url").and_then(|x| x.as_str()).unwrap_or("").to_string();
@@ -972,10 +1024,6 @@ fn needs_setup(settings: &Settings, mode: Mode) -> bool {
     mode == Mode::Accounts && (settings.terms < TERMS_VERSION || first_run(settings))
 }
 
-fn app_name(settings: &Settings) -> &'static str {
-    if is_ig(&settings.last) { "Instagram" } else { "Facebook" }
-}
-
 /// Push the whole UI state (mode, active section, accounts) to the sidebar page.
 fn push_ui_state(s: &Session, window: &Window, settings: &Settings, mode: Mode) {
     let (_, _, rail) = layout(window, settings, mode);
@@ -1005,9 +1053,25 @@ fn apply_layout(s: &Session, window: &Window, settings: &Settings, mode: Mode) {
     let (side, page, _) = layout(window, settings, mode);
     let _ = s.sidebar.set_bounds(side);
     let _ = s.fb.set_bounds(page);
-    let _ = s.sidebar.set_visible(mode != Mode::Login);
-    let _ = s.fb.set_visible(mode != Mode::Accounts);
+    if window.is_visible() && !window.is_minimized() {
+        let _ = s.sidebar.set_visible(mode != Mode::Login);
+        let _ = s.fb.set_visible(mode != Mode::Accounts);
+        let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Normal);
+        let _ = s.sidebar.set_memory_usage_level(MemoryUsageLevel::Normal);
+    } else {
+        pages_hidden(s);
+    }
     push_ui_state(s, window, settings, mode);
+}
+
+/// The window is in the tray or minimized: tell the engine nobody is looking. Pages marked hidden stop
+/// drawing and give back their graphics memory, and the engine trims what it can. They keep running
+/// (like a background tab), so messages, notifications and unread counts still arrive.
+fn pages_hidden(s: &Session) {
+    let _ = s.fb.set_visible(false);
+    let _ = s.sidebar.set_visible(false);
+    let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Low);
+    let _ = s.sidebar.set_memory_usage_level(MemoryUsageLevel::Low);
 }
 
 /// Pick the starting account and clean up profiles of removed accounts.
@@ -1074,6 +1138,7 @@ fn main() -> wry::Result<()> {
     }
     let mut app = app_dir();
     let mut settings = Settings::load(&app);
+    GRAPHICS.store(settings.graphics, std::sync::atomic::Ordering::Relaxed);
     if section_url(&settings.last).is_none() {
         settings.last = "feed".into();
     }
@@ -1151,13 +1216,14 @@ fn main() -> wry::Result<()> {
     let mi_toasts = MenuItem::new(if settings.toasts { "Mute notifications" } else { "Unmute notifications" }, true, None);
     let mi_sound = MenuItem::new(if settings.sound { "Mute start-up sound" } else { "Unmute start-up sound" }, true, None);
     let mi_stay = CheckMenuItem::new("Stay signed in after quitting", true, settings.stay_signed_in, None);
+    let mi_gpu = CheckMenuItem::new("Graphics acceleration (uses more memory)", true, settings.graphics, None);
     let mi_links = MenuItem::new("Open Facebook links from browsers…", true, None);
     let mi_shortcuts = MenuItem::new("Add to Desktop and Start menu", true, None);
     let mi_quit = MenuItem::new("Quit", true, None);
     // Shows how many of Meta's analytics calls were answered inside FIG Light (see trackers.rs).
     let mi_blocked = MenuItem::new(blocked_label(0), false, None);
     let mut blocked_shown = 0;
-    let _ = menu.append_items(&[&mi_show, &mi_accounts, &mi_widget, &mi_toasts, &mi_sound, &mi_stay, &mi_links, &mi_shortcuts, &PredefinedMenuItem::separator(), &mi_blocked, &PredefinedMenuItem::separator(), &mi_quit]);
+    let _ = menu.append_items(&[&mi_show, &mi_accounts, &mi_widget, &mi_toasts, &mi_sound, &mi_stay, &mi_gpu, &mi_links, &mi_shortcuts, &PredefinedMenuItem::separator(), &mi_blocked, &PredefinedMenuItem::separator(), &mi_quit]);
     let tray: TrayIcon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
@@ -1228,6 +1294,8 @@ fn main() -> wry::Result<()> {
             window.set_minimized(false);
             window.set_focus();
             let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Normal);
+            let _ = s.fb.set_visible(true); // the layout (on focus) then settles which pages show
+            let _ = s.sidebar.set_visible(true);
         };
 
         let mut refresh_counts = false;
@@ -1238,20 +1306,17 @@ fn main() -> wry::Result<()> {
             Event::WindowEvent { window_id, event, .. } if window_id == window.id() => match event {
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => apply_layout(s, &window, &settings, mode),
                 WindowEvent::CloseRequested => {
-                    // Keep running in the tray for notifications, but tell WebView2 to trim memory.
+                    // Keep running in the tray for notifications, using as little as possible.
                     signin::keep(&s.fb, app.join("signin.log"), settings.stay_signed_in);
                     window.set_visible(false);
-                    let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Low);
-                    let _ = s.sidebar.set_memory_usage_level(MemoryUsageLevel::Low);
+                    pages_hidden(s);
                 }
                 WindowEvent::Focused(true) => {
-                    let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Normal);
+                    apply_layout(s, &window, &settings, mode); // back from the tray: pages visible again
                     // Seen: the glow goes away.
                     if tb.glow > 0.0 { glow_gen += 1; tb.glow = 0.0; }
                     badge.refresh();
-                    let (m, n) = counts.effective();
-                    counts.shown_msgs = m;
-                    counts.shown_notifs = n;
+                    counts.seen();
                 }
                 _ => {}
             },
@@ -1350,8 +1415,7 @@ fn main() -> wry::Result<()> {
                         if key == "ig:search" { let _ = s.fb.focus(); }
                     }
                     if is_ig(&key) != is_ig(&settings.last) {
-                        counts = Counts::new();
-                        refresh_counts = true;
+                        refresh_counts = true; // the other site's counts stay as it last showed them
                     }
                     settings.go(&key);
                     settings.save(&app);
@@ -1419,7 +1483,6 @@ fn main() -> wry::Result<()> {
                 UserEvent::Route(key) => {
                     if key != settings.last {
                         if is_ig(&key) != is_ig(&settings.last) {
-                            counts = Counts::new();
                             refresh_counts = true;
                         }
                         settings.go(&key);
@@ -1437,18 +1500,23 @@ fn main() -> wry::Result<()> {
                     }
                 }
                 UserEvent::Title(t) => {
-                    counts.title_total = t
+                    counts.site(s.fb.url().is_ok_and(|u| is_ig(&u))).title_total = t
                         .strip_prefix('(')
                         .and_then(|r| r.split_once(')'))
-                        .and_then(|(n, _)| n.trim_end_matches('+').parse().ok())
-                        .unwrap_or(0);
+                        .and_then(|(n, _)| n.trim_end_matches('+').parse::<u32>().ok())
+                        .unwrap_or(0)
+                        .min(999); // the title comes from the page: keep it a sane number
                     refresh_counts = true;
                 }
-                UserEvent::Counts { msgs, notifs, friends, extra } => {
-                    counts.msgs = msgs;
-                    counts.notifs = notifs;
-                    counts.friends = friends;
-                    counts.extra = extra;
+                UserEvent::Counts { ig, msgs, notifs, dot, friends, extra } => {
+                    let site = counts.site(ig);
+                    site.msgs = msgs;
+                    site.notifs = notifs;
+                    site.dot = dot;
+                    if !ig {
+                        counts.friends = friends;
+                        counts.extra = extra;
+                    }
                     refresh_counts = true;
                     signin::keep(&s.fb, app.join("signin.log"), settings.stay_signed_in); // Facebook renews the sign-in now and then
                 }
@@ -1460,19 +1528,35 @@ fn main() -> wry::Result<()> {
                     tb.glow = k;
                     tb.ig_glow = glow_ig;
                 }
-                UserEvent::WebNotify { title, body } => {
+                UserEvent::WebNotify => {
                     if !last_ping.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
                         last_ping = Some(Instant::now());
                         glow_gen += 1;
                         glow_ig = is_ig(&settings.last);
                         ping(glow_gen);
                     }
-                    if settings.toasts {
-                        counts.last_web_toast = Some(Instant::now());
-                        let from = settings.active().map(|a| a.name.clone()).unwrap_or_default();
-                        let title = if title.is_empty() { app_name(&settings).into() } else { title };
-                        let body = if settings.accounts.len() > 1 { format!("{body}\n— {from}") } else { body };
-                        toast(title, body);
+                    // One waiting at a time: a page sending many notifications can't pile up work.
+                    if settings.toasts && counts.web_notify.is_none() {
+                        let ig = s.fb.url().is_ok_and(|u| is_ig(&u));
+                        counts.web_gen += 1;
+                        let (generation, before) = (counts.web_gen, counts.site(ig).effective());
+                        counts.web_notify = Some((generation, ig, before));
+                        let p = proxy.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(2500));
+                            send(&p, UserEvent::WebNotifyDue(generation));
+                        });
+                    }
+                }
+                UserEvent::WebNotifyDue(generation) => {
+                    if let Some((_, ig, before)) = counts.web_notify.take_if(|w| w.0 == generation) {
+                        let site = counts.site(ig);
+                        if !site.toasted_lately() {
+                            site.last_toast = Some(Instant::now());
+                            let (m, n) = site.effective();
+                            // Facebook's own notifications are mostly chats; a notification only if just that count rose.
+                            site_toast(&settings, ig, if n > before.1 && m <= before.0 { "New notification" } else { "New message" });
+                        }
                     }
                 }
                 UserEvent::Auth { ig, login_page, uid } => {
@@ -1647,7 +1731,7 @@ fn main() -> wry::Result<()> {
                 UserEvent::Tray(TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) => {
                     if window.is_visible() && window.is_focused() {
                         window.set_visible(false);
-                        let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Low);
+                        pages_hidden(s);
                     } else {
                         show_main(&window, s);
                     }
@@ -1669,6 +1753,10 @@ fn main() -> wry::Result<()> {
                         settings.sound = !settings.sound;
                         settings.save(&app);
                         mi_sound.set_text(if settings.sound { "Mute start-up sound" } else { "Unmute start-up sound" });
+                    } else if e.id == *mi_gpu.id() {
+                        settings.graphics = mi_gpu.is_checked();
+                        settings.save(&app);
+                        toast("Applies next time FIG Light starts".into(), "Quit FIG Light from the tray icon, then open it again.".into());
                     } else if e.id == *mi_stay.id() {
                         settings.stay_signed_in = mi_stay.is_checked();
                         settings.save(&app);
@@ -1720,9 +1808,11 @@ fn main() -> wry::Result<()> {
         if rebuild { apply_layout(s, &window, &settings, mode); }
 
         if refresh_counts {
-            let (m, n) = counts.effective();
+            let ((fm, fnn), (im, inn)) = (counts.fb.effective(), counts.ig.effective());
+            let (m, n) = (fm + im, fnn + inn);
             let total = m + n;
-            let js = format!("window.fbl&&fbl.counts({m},{n},{},{})", counts.extra, is_ig(&settings.last));
+            let ig_dot = counts.ig.dot && counts.ig.notifs == 0;
+            let js = format!("window.fbl&&fbl.counts({fm},{fnn},{},{},{im},{inn},{ig_dot})", counts.extra, is_ig(&settings.last));
             let _ = s.sidebar.evaluate_script(&js);
             if let Some((_, wv)) = &s.widget { let _ = wv.evaluate_script(&js); }
             window.set_title(&if total > 0 { format!("({total}) FIG Light") } else { "FIG Light".into() });
@@ -1732,25 +1822,28 @@ fn main() -> wry::Result<()> {
                 tray_badge = total > 0;
                 let _ = tray.set_icon(TrayIco::from_rgba(icon_rgba(tray_badge), 32, 32).ok());
             }
-            // Taskbar ping on every new message or notification.
-            if (m > counts.shown_msgs || n > counts.shown_notifs) && !last_ping.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
-                last_ping = Some(Instant::now());
-                glow_gen += 1;
-                glow_ig = is_ig(&settings.last);
-                ping(glow_gen);
-            }
-            // Native toast only when counts go up and Facebook didn't already send a real notification.
-            let recent_web = counts.last_web_toast.is_some_and(|t| t.elapsed() < Duration::from_secs(15));
             let app_active = window.is_visible() && window.is_focused();
-            if settings.toasts && !recent_web && !app_active {
-                if m > counts.shown_msgs {
-                    toast("New message".into(), format!("{who}: {m} unread chat{}", if m == 1 { "" } else { "s" }));
-                } else if n > counts.shown_notifs {
-                    toast(app_name(&settings).into(), format!("{who}: {n} new notification{}", if n == 1 { "" } else { "s" }));
+            for ig in [false, true] {
+                let site = counts.site(ig);
+                let (sm, sn) = site.effective();
+                let (pm, pn) = site.shown;
+                site.shown = (sm, sn);
+                if sm <= pm && sn <= pn {
+                    continue;
+                }
+                // Taskbar ping on every new message or notification.
+                if !last_ping.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
+                    last_ping = Some(Instant::now());
+                    glow_gen += 1;
+                    glow_ig = ig;
+                    ping(glow_gen);
+                }
+                // Pop-up when nobody is looking, once per burst.
+                if settings.toasts && !app_active && !site.toasted_lately() {
+                    site.last_toast = Some(Instant::now());
+                    site_toast(&settings, ig, if sm > pm { "New message" } else { "New notification" });
                 }
             }
-            counts.shown_msgs = m;
-            counts.shown_notifs = n;
         }
         // Taskbar button: F or IG for what is open, the glow, and the unread overlay.
         tb.face = if mode != Mode::App { glow::Face::Fig } else if is_ig(&settings.last) { glow::Face::Instagram } else { glow::Face::Facebook };

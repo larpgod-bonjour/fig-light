@@ -178,11 +178,24 @@
     }
     return 0;
   };
+  // Instagram marks new activity with a small red dot instead of a number.
+  const hasDot = (el) => {
+    if (!el) return false;
+    for (const x of [el, ...el.querySelectorAll('div, span')]) {
+      if (x.querySelector('svg, img') || (x.textContent || '').trim()) continue;
+      const r = x.getBoundingClientRect();
+      if (r.width < 3 || r.width > 20 || r.height < 3 || r.height > 20 || Math.abs(r.width - r.height) > 3) continue;
+      const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(x).backgroundColor);
+      if (m && +m[1] > 190 && +m[2] < 110 && +m[3] < 130) return true;
+    }
+    return false;
+  };
   const badges = () => {
     if (!findMenu()) return;
-    const msgs = num(menuLink((a) => /^\/direct\//.test(path(a)))), notifs = num(byIcon(/^notifications/i));
-    const k = msgs + '|' + notifs;
-    if (k !== lastCounts) { lastCounts = k; send({ t: 'counts', msgs, notifs, friends: 0, extra: {} }); }
+    const bell = byIcon(/^notifications/i);
+    const msgs = num(menuLink((a) => /^\/direct\//.test(path(a)))), notifs = num(bell), dot = !notifs && hasDot(bell);
+    const k = msgs + '|' + notifs + '|' + dot;
+    if (k !== lastCounts) { lastCounts = k; send({ t: 'counts', ig: true, msgs, notifs, dot, friends: 0, extra: {} }); }
     const im = profileLink(), src = im && im.querySelector('img') && im.querySelector('img').src;
     if (src && src !== lastAvatar) { lastAvatar = src; send({ t: 'igavatar', url: src }); }
   };

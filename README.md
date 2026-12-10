@@ -36,12 +36,12 @@
 | | |
 |---|---|
 | 🔀 **Facebook + Instagram together** | One click (or one shortcut) to switch between them, each with its own clean sidebar. |
-| 🪶 **Light and quick** | Uses the Edge engine already in Windows. Starts fast and saves memory when it sits in the background. |
+| 🪶 **Light and quick** | Uses the Edge engine already in Windows, drawn without the graphics card to use about half the memory (turn **Graphics acceleration** on in the tray menu for smoother video). Uses even less when it sits in the tray. |
 | 🔐 **Stays signed in** | Close it or restart your PC: you're still signed in next time, as in a browser. If Facebook signs you out every time you quit, turn on **Stay signed in after quitting** in the tray menu. |
 | 👥 **Several accounts** | Personal, work, a shop page… each with its own separate sign-in. |
 | ⬇️ **Download photos & videos** | Right-click → *Download photo* / *Download video*. Saved to `Downloads\FIG Light`, named after who posted it and the caption. |
 | 🌗 **Dark, light or match Windows** | Change it any time with the theme button at the bottom of the sidebar. |
-| 🔔 **Notifications** | Alerts for new messages and notifications, plus a count on the tray icon. |
+| 🔔 **Notifications** | A simple pop-up that only says *New message* or *New notification* and whether it's Facebook or Instagram, never what was said. Badges for both apps in the sidebar, plus a count on the tray icon. |
 | ✨ **Taskbar ping** | The taskbar icon pulses on every new notification: blue for Facebook, orange-to-purple for Instagram. It shows **F** or **IG** for what is open, with a red unread count. |
 | 📞 **Calls** | Voice and video calls open in their own FIG Light window, with camera and microphone ready. |
 | 📴 **Works offline** | Pages you've viewed are saved, so you can still read them without internet. |

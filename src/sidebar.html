@@ -72,6 +72,7 @@
   .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--badge); color: #fff;
     font-size: 12px; font-weight: 700; display: none; align-items: center; justify-content: center; box-shadow: 0 0 12px -2px var(--badge); }
   .badge.on { display: inline-flex; animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
+  .badge.dot { min-width: 10px; width: 10px; height: 10px; padding: 0; }
   .item.ping .badge { animation: pop .35s cubic-bezier(.2,1.6,.4,1), pulse 1.6s ease-out 2; }
   @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(244,63,94,.6); } 100% { box-shadow: 0 0 0 10px rgba(244,63,94,0); } }
@@ -84,6 +85,11 @@
   body:not(.app-ig) .apps [data-a="app:fb"] { color: #fff; background: linear-gradient(135deg, #3b8cff, #1259d6); box-shadow: 0 5px 16px -6px #1877f2; }
   body.app-ig .apps [data-a="app:ig"] { color: #fff; background: linear-gradient(45deg, #f9a03f, #e1306c 50%, #833ab4); box-shadow: 0 5px 16px -6px #e1306c; }
   body.rail .apps { flex-direction: column; } body.rail .apps span { display: none; }
+  /* The other app has something unread. */
+  .apps button { position: relative; }
+  .appdot { position: absolute; top: 5px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--badge); box-shadow: 0 0 0 2px var(--bg, #0d0f13); display: none; }
+  .appdot.on { display: block; animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
+  body:not(.app-ig) [data-d="fb"], body.app-ig [data-d="ig"] { display: none; }
   body.app-ig .fb-nav, body:not(.app-ig) .ig-nav { display: none; }
   .ig-nav .item { --c: #e1306c; --g: linear-gradient(45deg, #f9a03f, #e1306c 50%, #833ab4); }
   .ig-nav [data-k="ig:profile"] .ic { border-radius: 50%; overflow: hidden; }
@@ -115,6 +121,7 @@
   body.rail .item { justify-content: center; padding: 6px 0; }
   body.rail .item.active::before { left: -8px; }
   body.rail .badge { position: absolute; top: 0; right: 4px; min-width: 18px; height: 18px; font-size: 11px; padding: 0 5px; }
+  body.rail .badge.dot { min-width: 10px; width: 10px; height: 10px; padding: 0; top: 4px; right: 8px; }
   body.rail footer { flex-direction: column; }
 
   /* ================= Accounts screen ================= */
@@ -237,8 +244,8 @@
       <svg viewBox="0 0 24 24"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg>
     </button>
     <div class="apps">
-      <button data-a="app:fb" title="Facebook"><svg viewBox="0 0 24 24"><path d="M15.5 4H14a4 4 0 0 0-4 4v12M6.5 12h8"/></svg><span>Facebook</span></button>
-      <button data-a="app:ig" title="Instagram"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.6"/><path d="M16.6 7.4h.01"/></svg><span>Instagram</span></button>
+      <button data-a="app:fb" title="Facebook"><svg viewBox="0 0 24 24"><path d="M15.5 4H14a4 4 0 0 0-4 4v12M6.5 12h8"/></svg><span>Facebook</span><i class="appdot" data-d="fb"></i></button>
+      <button data-a="app:ig" title="Instagram"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.6"/><path d="M16.6 7.4h.01"/></svg><span>Instagram</span><i class="appdot" data-d="ig"></i></button>
     </div>
     <nav class="fb-nav">
       <button class="item" data-k="feed" title="Home (Ctrl+1)"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg></span><span class="label">Home</span></button>
@@ -392,9 +399,10 @@
   document.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => post(b.dataset.a));
 
   const prev = {};
-  function setBadge(key, n) {
+  // A number, or just a dot when the site only says "something new" (Instagram's notifications).
+  function setBadge(key, n, dot) {
     const el = document.querySelector('[data-b="' + key + '"]'); if (!el) return;
-    el.textContent = n > 99 ? '99+' : n; el.classList.toggle('on', n > 0);
+    el.textContent = dot ? '' : n > 99 ? '99+' : n; el.classList.toggle('on', n > 0); el.classList.toggle('dot', !!dot);
     const item = el.closest('.item');
     if (n > (prev[key] || 0)) { item.classList.remove('ping'); void item.offsetWidth; item.classList.add('ping'); setTimeout(() => item.classList.remove('ping'), 3400); }
     prev[key] = n;
@@ -532,8 +540,11 @@
       $('net').title = $('net-t').textContent = n === 'off' ? "You're offline" : "You're back online";
       $('net-p').textContent = n === 'off' ? 'Showing what was saved last.' : "Refresh to see what's new.";
     },
-    counts(m, n, extra, ig) {
-      setBadge('chats', ig ? 0 : m); setBadge('notifs', ig ? 0 : n); setBadge('ig:chats', ig ? m : 0); setBadge('ig:notifs', ig ? n : 0);
+    // Facebook's and Instagram's counts are kept apart: each shows what its site last said.
+    counts(m, n, extra, ig, im, inn, idot) {
+      setBadge('chats', m); setBadge('notifs', n); setBadge('ig:chats', im || 0); setBadge('ig:notifs', inn || 0, idot);
+      document.querySelector('[data-d="fb"]').classList.toggle('on', m + n > 0);
+      document.querySelector('[data-d="ig"]').classList.toggle('on', (im || 0) + (inn || 0) > 0 || !!idot);
       for (const k of ['friends', 'groups', 'market', 'reels']) setBadge(k, (extra && extra[k]) || 0);
     },
   };
