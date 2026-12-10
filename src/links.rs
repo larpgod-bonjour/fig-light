@@ -32,8 +32,10 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
+/// A developer test run. Only builds made with `--features dev` look at FBLITE_TEST at all, so a
+/// release build can never be switched into test mode (remote debugging, other engine switches).
 pub fn is_test() -> bool {
-    std::env::var_os("FBLITE_TEST").is_some()
+    cfg!(feature = "dev") && std::env::var_os("FBLITE_TEST").is_some()
 }
 
 /// One pipe per Windows user, local machine only.

@@ -13,7 +13,7 @@ use webview2_com::{
 };
 use wry::{NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
-use crate::{icon_rgba, is_facebook, send, UserEvent};
+use crate::{icon_rgba, is_app_page, is_main_page, send, UserEvent};
 
 thread_local! {
     // The event loop's window target, so a call window can be made from inside a webview handler.
@@ -64,12 +64,12 @@ fn build(features: NewWindowFeatures, proxy: &EventLoopProxy<UserEvent>) -> Opti
         .with_background_color((13, 15, 19, 255))
         .with_document_title_changed_handler(move |t| set_title(id, &t))
         .with_navigation_handler(move |url| {
-            if is_facebook(&url) { return true; }
+            if url == "about:blank" || is_app_page(&url) { return true; }
             send(&p_nav, UserEvent::External(url));
             false
         })
         .with_new_window_req_handler(move |url, _| {
-            if !is_facebook(&url) { send(&p_new, UserEvent::External(url)); }
+            if !is_app_page(&url) { send(&p_new, UserEvent::External(url)); }
             NewWindowResponse::Deny
         })
         .build(&win)
@@ -90,8 +90,9 @@ fn build(features: NewWindowFeatures, proxy: &EventLoopProxy<UserEvent>) -> Opti
     Some(NewWindowResponse::Create { webview: core })
 }
 
-/// Camera and microphone for Facebook, Messenger and Instagram pages, without WebView2's prompt.
-/// Anything else still gets the normal question.
+/// Camera and microphone without WebView2's prompt, only for the main Facebook, Messenger and
+/// Instagram pages themselves (www.facebook.com and so on). Every other page, including Meta's other
+/// domains and other sites framed inside a Facebook page, still gets the normal question.
 pub fn allow_camera_and_mic(core: &ICoreWebView2) {
     let handler = PermissionRequestedEventHandler::create(Box::new(|_, args| {
         let Some(args) = args else { return Ok(()) };
@@ -103,7 +104,7 @@ pub fn allow_camera_and_mic(core: &ICoreWebView2) {
         }
         let uri = webview2_com::take_pwstr(uri);
         let av = kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA || kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE;
-        if av && uri.starts_with("https://") && is_facebook(&uri) {
+        if av && is_main_page(&uri) {
             unsafe { args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)? };
         }
         Ok(())

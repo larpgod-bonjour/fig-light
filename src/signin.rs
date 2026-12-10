@@ -1,5 +1,6 @@
-//! Keeps you signed in. Facebook sometimes hands out a sign-in that only lasts until the "browser" closes;
-//! here that would mean signing in again after every quit or restart, so it is kept like a normal one.
+//! Facebook sometimes hands out a sign-in that only lasts until the "browser" closes, which here means
+//! signing in again after every quit. Only when the user turns on "Stay signed in after quitting" is
+//! it kept like a normal one; otherwise it is left as Facebook made it.
 //! Cookie values never leave the browser engine. `signin.log` gets names and kinds only.
 use std::io::Write;
 use std::path::PathBuf;
@@ -24,8 +25,9 @@ fn now() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
-/// Asks the browser engine for the sign-in cookies and makes the temporary ones last.
-pub fn keep(page: &WebView, log: PathBuf) {
+/// Asks the browser engine for the sign-in cookies, logs their kinds, and (with `extend`) makes the
+/// temporary ones last.
+pub fn keep(page: &WebView, log: PathBuf, extend: bool) {
     let _ = (|| -> windows_core::Result<()> {
         let mgr = unsafe { page.webview().cast::<ICoreWebView2_2>()?.CookieManager()? };
         let m = mgr.clone();
@@ -48,13 +50,13 @@ pub fn keep(page: &WebView, log: PathBuf) {
                     continue;
                 }
                 let temporary = expires <= 0.0;
-                if temporary {
+                if temporary && extend {
                     unsafe {
                         c.SetExpires(now() + YEAR)?;
                         m.AddOrUpdateCookie(&c)?;
                     }
                 }
-                seen.push(format!("{name}:{}", if temporary { "temporary->kept" } else { "lasting" }));
+                seen.push(format!("{name}:{}", match (temporary, extend) { (true, true) => "temporary->kept", (true, false) => "temporary", _ => "lasting" }));
             }
             seen.sort();
             note(&log, &seen.join(" "));

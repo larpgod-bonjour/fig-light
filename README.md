@@ -37,7 +37,7 @@
 |---|---|
 | 🔀 **Facebook + Instagram together** | One click (or one shortcut) to switch between them, each with its own clean sidebar. |
 | 🪶 **Light and quick** | Uses the Edge engine already in Windows. Starts fast and saves memory when it sits in the background. |
-| 🔐 **Stays signed in** | Close it or restart your PC: you're still signed in next time. |
+| 🔐 **Stays signed in** | Close it or restart your PC: you're still signed in next time, as in a browser. If Facebook signs you out every time you quit, turn on **Stay signed in after quitting** in the tray menu. |
 | 👥 **Several accounts** | Personal, work, a shop page… each with its own separate sign-in. |
 | ⬇️ **Download photos & videos** | Right-click → *Download photo* / *Download video*. Saved to `Downloads\FIG Light`. |
 | 🌗 **Dark, light or match Windows** | Change it any time with the theme button at the bottom of the sidebar. |
@@ -111,6 +111,7 @@ Between steps 2 and 3 you also choose where your accounts are kept and whether t
 - **Nothing sent to Microsoft by the built-in browser engine.** WebView2's Microsoft services (SmartScreen, translation, sync, background updates) are off, and crash reports stay on your PC instead of being uploaded.
 - **Fewer Meta trackers.** Facebook's and Instagram's background analytics calls (what you see, click and scroll past, timings, performance logs) are answered inside FIG Light and never sent. The tray menu shows how many were blocked. Meta still sees what you do on its sites, as in any browser.
 - **Your password never touches FIG Light.** You sign in on Facebook's and Instagram's own pages.
+- **Pages are kept on a short leash.** Only Facebook, Messenger and Instagram load inside the app; camera and microphone are given without asking only to their main pages. See [SECURITY.md](SECURITY.md), which is also where to report a security problem.
 - **Everything stays on your PC**: in `%LOCALAPPDATA%\fbLite`, or a folder you pick during setup (another drive or a USB stick works too).
 - **Removing an account** from FIG Light deletes its data from your PC. Your Facebook or Instagram account itself is untouched.
 
@@ -128,7 +129,7 @@ Install [Rust](https://rustup.rs), then in PowerShell:
 .\build.ps1
 ```
 
-The app appears in `dist\FIG Light.exe`. The optional browser extension that opens Facebook links in FIG Light is in [`extension/`](extension/README.txt).
+The app appears in `dist\FIG Light.exe`. Developer switches for testing (remote debugging and so on) need `cargo build --release --features dev`; release builds ignore them. The optional browser extension that opens Facebook links in FIG Light is in [`extension/`](extension/README.txt).
 
 ## 📄 Terms and license
 

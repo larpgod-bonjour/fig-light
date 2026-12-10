@@ -30,7 +30,7 @@ use tao::{
     window::{Icon as WinIcon, Window, WindowBuilder},
 };
 use tray_icon::{
-    menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     Icon as TrayIco, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
 };
 use wry::{
@@ -44,6 +44,7 @@ const TERMS: &str = include_str!("../TERMS.md");
 const TERMS_VERSION: u32 = 1;
 const WIDGET_HTML: &str = include_str!("widget.html");
 const INJECT_JS: &str = include_str!("inject.js");
+const SCHEME_JS: &str = include_str!("scheme.js");
 const OFFLINE_JS: &str = include_str!("offline.js");
 const IG_JS: &str = include_str!("ig.js");
 const MEDIA_JS: &str = include_str!("media.js");
@@ -217,6 +218,9 @@ struct Settings {
     theme: String,
     /// First-start setup got to the sign-in step.
     setup_done: bool,
+    /// Keep a sign-in Facebook meant to end when the browser closes (off unless the user turns it on:
+    /// Facebook hands those out on purpose, for example on shared computers).
+    stay_signed_in: bool,
 }
 
 impl Default for Settings {
@@ -234,6 +238,7 @@ impl Default for Settings {
             terms: 0,
             theme: "system".into(),
             setup_done: false,
+            stay_signed_in: false,
         }
     }
 }
@@ -453,14 +458,34 @@ fn host_matches(host: &str, domain: &str) -> bool {
     host == domain || host.ends_with(&format!(".{domain}"))
 }
 
-fn is_facebook(url: &str) -> bool {
-    if url.starts_with("about:") || url.starts_with("data:") {
-        return true;
+/// Sites whose pages Meta writes itself, and their subdomains: the only pages that load inside
+/// FIG Light. Meta's file and sandbox domains (fbcdn.net, fbsbx.com, facebook.net, cdninstagram.com)
+/// are left out on purpose: they carry content Meta doesn't write, so those pages open in the browser
+/// (pictures and videos are downloaded instead).
+const APP_SITES: &[&str] = &["facebook.com", "messenger.com", "instagram.com"];
+/// Exact hosts that also belong to Facebook's and Instagram's own sign-in.
+const APP_HOSTS: &[&str] = &["fb.com", "www.fb.com", "accounts.meta.com"];
+/// The pages FIG Light's own scripts run on: the only senders it takes messages from, and the only
+/// pages that get camera and microphone without asking.
+const MAIN_HOSTS: &[&str] = &["www.facebook.com", "web.facebook.com", "m.facebook.com", "www.messenger.com", "www.instagram.com"];
+
+/// Lower-case host of an http(s) URL; None for any other scheme.
+fn web_host(url: &str, https_only: bool) -> Option<String> {
+    let lower = url.get(..8)?.to_ascii_lowercase();
+    if !(lower == "https://" || (!https_only && lower.starts_with("http://"))) {
+        return None;
     }
-    let h = host_of(url);
-    ["facebook.com", "messenger.com", "fb.com", "fbcdn.net", "facebook.net", "fbsbx.com", "instagram.com", "cdninstagram.com"]
-        .iter()
-        .any(|d| host_matches(h, d))
+    Some(host_of(url).to_ascii_lowercase())
+}
+
+/// A Facebook, Messenger or Instagram page that may load inside FIG Light.
+fn is_app_page(url: &str) -> bool {
+    web_host(url, false).is_some_and(|h| APP_SITES.iter().any(|d| host_matches(&h, d)) || APP_HOSTS.contains(&h.as_str()))
+}
+
+/// One of the main Facebook / Messenger / Instagram pages, over https.
+fn is_main_page(url: &str) -> bool {
+    web_host(url, true).is_some_and(|h| MAIN_HOSTS.contains(&h.as_str()))
 }
 
 /// A photo/video file itself (as opposed to a page), e.g. a site's own "Download" button.
@@ -480,7 +505,7 @@ fn is_call_window(url: &str) -> bool {
     if url == "about:blank" || url.is_empty() {
         return true;
     }
-    if !is_facebook(url) {
+    if !is_main_page(url) {
         return false;
     }
     let u = url.to_ascii_lowercase();
@@ -525,11 +550,28 @@ fn unwrap_link_shim(url: &str) -> Option<String> {
     query.split('&').find_map(|kv| kv.strip_prefix("u=")).map(percent_decode)
 }
 
+/// A plain web link that is safe to hand to Windows: http(s), a real host, and nothing (spaces, quotes,
+/// control characters) that a program reading it as a command line could split into something else.
+fn safe_web_link(url: &str) -> bool {
+    url.len() <= 8192
+        && web_host(url, false).is_some_and(|h| !h.is_empty() && h.bytes().all(|b| b.is_ascii_alphanumeric() || b"-.[]:".contains(&b)))
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '<' | '>' | '\\' | '^' | '`' | '|'))
+}
+
 fn open_external(url: &str) {
-    // Only ever hand plain web links to the system browser.
-    if url.starts_with("https://") || url.starts_with("http://") {
-        let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+    // Straight to Windows' own link handler, for safe http(s) links only: no command line in between.
+    if !safe_web_link(url) {
+        return;
     }
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let (verb, file) = (wide("open"), wide(url));
+    unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
+}
+
+/// A picture or video on Facebook's or Instagram's own file servers (what right-click Save may fetch).
+fn is_media_host(url: &str) -> bool {
+    web_host(url, true).is_some_and(|h| host_matches(&h, "fbcdn.net") || host_matches(&h, "cdninstagram.com"))
 }
 
 fn toast(title: String, body: String) {
@@ -662,7 +704,7 @@ fn handle_fb_ipc(proxy: &EventLoopProxy<UserEvent>, saver: &mpsc::Sender<serde_j
             if valid_avatar(&url) { send(proxy, UserEvent::Avatar(url)); }
         }
         Some("debug") => {
-            if std::env::var_os("FBLITE_DEBUG").is_some() {
+            if cfg!(feature = "dev") && std::env::var_os("FBLITE_DEBUG").is_some() {
                 use std::io::Write;
                 if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(app_dir().join("debug.log")) {
                     let _ = writeln!(f, "{}", v.get("data").and_then(|x| x.as_str()).unwrap_or(""));
@@ -709,11 +751,11 @@ fn build_fb(
         "color": account.map(|a| a.color).unwrap_or(0),
     });
     let debug = match std::env::var("FBLITE_DEBUG") {
-        Ok(m) => format!("window.__fblDebugMode={m:?};
+        Ok(m) if cfg!(feature = "dev") => format!("window.__fblDebugMode={m:?};
 {DEBUG_JS}"),
-        Err(_) => String::new(),
+        _ => String::new(),
     };
-    let init = format!("window.__fblAccount={acct};\n{INJECT_JS}\n{IG_JS}\n{OFFLINE_JS}\n{MEDIA_JS}\n{debug}");
+    let init = format!("window.__fblAccount={acct};\n{SCHEME_JS}\n{INJECT_JS}\n{IG_JS}\n{OFFLINE_JS}\n{MEDIA_JS}\n{debug}");
     let p_need = proxy.clone();
     let saver = offline::saver(store.clone(), move |list| send(&p_need, UserEvent::OfflineNeed(list)));
     let store_web = store.clone();
@@ -730,6 +772,11 @@ fn build_fb(
         .with_initialization_script_for_main_only(trackers::page_script(), false)
         .with_custom_protocol(offline::SCHEME.into(), move |_, req| store_web.respond(&req))
         .with_ipc_handler(move |req| {
+            // Only FIG Light's own scripts on the main pages, and the offline viewer, may talk to the app.
+            let from = req.uri().to_string();
+            if !is_main_page(&from) && !from.starts_with(offline::ORIGIN) {
+                return;
+            }
             if req.body().starts_with("{\"t\":\"media\"") {
                 // What is under the mouse for the right-click menu that is about to open.
                 let v: serde_json::Value = serde_json::from_str(req.body()).unwrap_or_default();
@@ -757,7 +804,7 @@ fn build_fb(
                 send(&p_nav, UserEvent::Download { video: is_video_file(&url), url });
                 return false;
             }
-            if is_facebook(&url) {
+            if is_app_page(&url) {
                 if url.starts_with("https://") {
                     if let Ok(mut l) = nav_to.lock() { *l = url; }
                 }
@@ -776,7 +823,7 @@ fn build_fb(
                 send(&p_new, UserEvent::External(real));
             } else if is_media_file(&url) {
                 send(&p_new, UserEvent::Download { video: is_video_file(&url), url });
-            } else if is_facebook(&url) && !is_blocked(&url) {
+            } else if is_app_page(&url) && !is_blocked(&url) {
                 send(&p_new, UserEvent::Url(url));
             } else if !is_blocked(&url) {
                 send(&p_new, UserEvent::External(url));
@@ -787,7 +834,7 @@ fn build_fb(
     call::allow_camera_and_mic(&fb.webview());
     trackers::block(&fb.webview());
     let menu_log = links::is_test().then(|| app_dir().join("menu.log"));
-    menu::install(&fb, under, move |url, video| send(&p_dl, UserEvent::Download { url, video }), menu_log);
+    menu::install(&fb, under, move |url, video| if is_media_host(&url) { send(&p_dl, UserEvent::Download { url, video }) }, menu_log);
     watch_navigation(&fb, proxy.clone(), last_nav);
     Ok(fb)
 }
@@ -1101,13 +1148,14 @@ fn main() -> wry::Result<()> {
     let mi_widget = MenuItem::new("Toggle widget", true, None);
     let mi_toasts = MenuItem::new(if settings.toasts { "Mute notifications" } else { "Unmute notifications" }, true, None);
     let mi_sound = MenuItem::new(if settings.sound { "Mute start-up sound" } else { "Unmute start-up sound" }, true, None);
+    let mi_stay = CheckMenuItem::new("Stay signed in after quitting", true, settings.stay_signed_in, None);
     let mi_links = MenuItem::new("Open Facebook links from browsers…", true, None);
     let mi_shortcuts = MenuItem::new("Add to Desktop and Start menu", true, None);
     let mi_quit = MenuItem::new("Quit", true, None);
     // Shows how many of Meta's analytics calls were answered inside FIG Light (see trackers.rs).
     let mi_blocked = MenuItem::new(blocked_label(0), false, None);
     let mut blocked_shown = 0;
-    let _ = menu.append_items(&[&mi_show, &mi_accounts, &mi_widget, &mi_toasts, &mi_sound, &mi_links, &mi_shortcuts, &PredefinedMenuItem::separator(), &mi_blocked, &PredefinedMenuItem::separator(), &mi_quit]);
+    let _ = menu.append_items(&[&mi_show, &mi_accounts, &mi_widget, &mi_toasts, &mi_sound, &mi_stay, &mi_links, &mi_shortcuts, &PredefinedMenuItem::separator(), &mi_blocked, &PredefinedMenuItem::separator(), &mi_quit]);
     let tray: TrayIcon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
@@ -1189,7 +1237,7 @@ fn main() -> wry::Result<()> {
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => apply_layout(s, &window, &settings, mode),
                 WindowEvent::CloseRequested => {
                     // Keep running in the tray for notifications, but tell WebView2 to trim memory.
-                    signin::keep(&s.fb, app.join("signin.log"));
+                    signin::keep(&s.fb, app.join("signin.log"), settings.stay_signed_in);
                     window.set_visible(false);
                     let _ = s.fb.set_memory_usage_level(MemoryUsageLevel::Low);
                     let _ = s.sidebar.set_memory_usage_level(MemoryUsageLevel::Low);
@@ -1241,7 +1289,7 @@ fn main() -> wry::Result<()> {
                     None => toast("Download failed".into(), "FIG Light couldn't save that file. Check your internet and try again.".into()),
                 },
                 UserEvent::NavOk => {
-                    signin::keep(&s.fb, app.join("signin.log"));
+                    signin::keep(&s.fb, app.join("signin.log"), settings.stay_signed_in);
                     if net != Net::On {
                         net = Net::On;
                         push_net(s, net);
@@ -1390,7 +1438,7 @@ fn main() -> wry::Result<()> {
                     counts.friends = friends;
                     counts.extra = extra;
                     refresh_counts = true;
-                    signin::keep(&s.fb, app.join("signin.log")); // Facebook renews the sign-in now and then
+                    signin::keep(&s.fb, app.join("signin.log"), settings.stay_signed_in); // Facebook renews the sign-in now and then
                 }
                 UserEvent::Glow(generation, i) => {
                     if generation != glow_gen { return; }
@@ -1417,7 +1465,7 @@ fn main() -> wry::Result<()> {
                 }
                 UserEvent::Auth { ig, login_page, uid } => {
                     if let Some(uid) = uid {
-                        signin::keep(&s.fb, app.join("signin.log"));
+                        signin::keep(&s.fb, app.join("signin.log"), settings.stay_signed_in);
                         let changed = settings.active().is_none_or(|a| if ig { !a.ig_in } else { !a.signed_in || a.uid.as_deref() != Some(&uid) });
                         if let Some(a) = settings.active_mut() {
                             if ig {
@@ -1609,6 +1657,10 @@ fn main() -> wry::Result<()> {
                         settings.sound = !settings.sound;
                         settings.save(&app);
                         mi_sound.set_text(if settings.sound { "Mute start-up sound" } else { "Unmute start-up sound" });
+                    } else if e.id == *mi_stay.id() {
+                        settings.stay_signed_in = mi_stay.is_checked();
+                        settings.save(&app);
+                        if settings.stay_signed_in { signin::keep(&s.fb, app.join("signin.log"), true); }
                     } else if e.id == *mi_shortcuts.id() {
                         let _ = proxy.send_event(UserEvent::Shortcuts { desktop: true, start: true });
                     } else if e.id == *mi_links.id() {
@@ -1696,6 +1748,47 @@ fn main() -> wry::Result<()> {
         let b = trackers::blocked();
         if b != blocked_shown { blocked_shown = b; mi_blocked.set_text(blocked_label(b)); }
     });
+}
+
+#[cfg(test)]
+mod trust_tests {
+    use super::{is_app_page, is_main_page, is_media_host, safe_web_link};
+    #[test]
+    fn only_meta_written_pages_load_inside() {
+        for u in ["https://www.facebook.com/", "https://WWW.FACEBOOK.COM/x", "https://business.facebook.com/", "http://www.facebook.com/",
+            "https://www.instagram.com/p/1/", "https://www.messenger.com/t/1", "https://accounts.meta.com/login"] {
+            assert!(is_app_page(u), "{u}");
+        }
+        for u in ["https://abc.apps.fbsbx.com/game/", "https://cdn.fbsbx.com/x.html", "https://scontent.xx.fbcdn.net/a.html", "https://connect.facebook.net/",
+            "https://scontent.cdninstagram.com/x", "data:text/html,<b>x</b>", "about:srcdoc", "javascript:alert(1)", "https://facebook.com.evil.com/",
+            "https://evil.com/?https://www.facebook.com/", "https://www.facebook.com@evil.com/", "file:///C:/Windows/", "https://www.meta.com/"] {
+            assert!(!is_app_page(u), "{u}");
+        }
+    }
+    #[test]
+    fn outside_links_and_saves() {
+        assert!(safe_web_link("https://example.com/a?b=c&d=%22e%22#f"));
+        assert!(safe_web_link("http://[::1]:8080/x"));
+        for u in ["file:///C:/Windows/System32/calc.exe", "ms-msdt:/id", "https://a.com/\" \"C:\\calc.exe", "https://a.com/ x", "https:///x",
+            "https://a.com/\u{0}", "search-ms:query=x", "https://a.com|calc", "https://a.com/^x"] {
+            assert!(!safe_web_link(u), "{u}");
+        }
+        assert!(is_media_host("https://scontent.xx.fbcdn.net/v/a.jpg"));
+        assert!(is_media_host("https://scontent.cdninstagram.com/v/a.mp4"));
+        for u in ["file:///C:/x.png", "http://192.168.1.1/reboot", "https://evil.com/fbcdn.net/a.jpg", "http://scontent.xx.fbcdn.net/a.jpg"] {
+            assert!(!is_media_host(u), "{u}");
+        }
+    }
+    #[test]
+    fn only_main_pages_get_camera_and_messages() {
+        for u in ["https://www.facebook.com/groupcall/ROOM:1/", "https://www.messenger.com/", "https://www.instagram.com/direct/"] {
+            assert!(is_main_page(u), "{u}");
+        }
+        for u in ["http://www.facebook.com/", "https://business.facebook.com/", "https://x.apps.fbsbx.com/", "https://developers.facebook.com/",
+            "https://www.facebook.com.evil.com/", "about:blank", "http://fbloff.localhost/p"] {
+            assert!(!is_main_page(u), "{u}");
+        }
+    }
 }
 
 #[cfg(test)]
